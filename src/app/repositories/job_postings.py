@@ -68,11 +68,10 @@ def persist_postings(
                 new_postings_by_key[posting.application_key] = posting
         elif priorities[posting.source_name] <= _display_priority(known_sources, priorities):
             job.company_name, job.title = posting.company_name, posting.title
-            job.apply_url, job.location, job.listed_at = (
-                str(posting.apply_url),
-                posting.location,
-                posting.listed_at,
-            )
+            job.apply_url, job.location = str(posting.apply_url), posting.location
+            job.listed_at = _merged_listed_at(job.listed_at, posting.listed_at)
+        elif job.listed_at is None and posting.listed_at is not None:
+            job.listed_at = posting.listed_at
         known_sources.add(str(posting.source_name))
 
     if new_postings_by_key:
@@ -139,3 +138,11 @@ def persist_postings_with_new_ids(
 
 def _display_priority(source_names: set[str], priorities: dict[str, int]) -> int:
     return min((priorities.get(name, 999) for name in source_names), default=999)
+
+
+def _merged_listed_at(existing: datetime | None, incoming: datetime | None) -> datetime | None:
+    if existing is None:
+        return incoming
+    if incoming is None:
+        return existing
+    return min(existing, incoming)

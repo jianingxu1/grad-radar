@@ -17,7 +17,10 @@ from app.sources.definitions import SourceName
 
 
 def _posting(
-    source_name: SourceName, company_name: str, posting_id: str = "123"
+    source_name: SourceName,
+    company_name: str,
+    posting_id: str = "123",
+    listed_at: datetime | None = datetime(2026, 1, 1, tzinfo=UTC),
 ) -> ParsedJobPosting:
     return ParsedJobPosting(
         source_name=source_name,
@@ -26,7 +29,7 @@ def _posting(
         apply_url=f"https://jobs.example.com/postings/{posting_id}",
         application_key=f"https://jobs.example.com/postings/{posting_id}",
         location="San Francisco, CA",
-        listed_at=datetime(2026, 1, 1, tzinfo=UTC),
+        listed_at=listed_at,
         source_position=0,
     )
 
@@ -203,3 +206,78 @@ def test_github_and_board_share_one_job_in_either_ingestion_order(
                 )
             )
         } == {"simplify": tracker_url, "lever:palantir": board_url}
+
+
+def test_persistence_does_not_move_listed_at_forward_on_existing_jobs(
+    session_factory: sessionmaker[Session],
+) -> None:
+    earlier = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
+    later = datetime(2026, 1, 2, 12, 0, tzinfo=UTC)
+    oldest = datetime(2025, 12, 31, 12, 0, tzinfo=UTC)
+    with session_factory.begin() as session:
+        bootstrap_sources(session)
+        job = persist_posting(
+            session,
+            _posting(SourceName.SIMPLIFY, "Acme", listed_at=earlier),
+            earlier,
+        )
+        job_id = job.id
+
+    with session_factory.begin() as session:
+        persist_posting(
+            session,
+            _posting(SourceName.SIMPLIFY, "Acme", listed_at=later),
+            later,
+        )
+    with session_factory() as session:
+        job = session.get(JobPosting, job_id)
+        assert job is not None
+        assert job.listed_at == earlier
+
+    with session_factory.begin() as session:
+        persist_posting(
+            session,
+            _posting(SourceName.SIMPLIFY, "Acme", listed_at=None),
+            later,
+        )
+    with session_factory() as session:
+        job = session.get(JobPosting, job_id)
+        assert job is not None
+        assert job.listed_at == earlier
+
+    with session_factory.begin() as session:
+        persist_posting(
+            session,
+            _posting(SourceName.SIMPLIFY, "Acme", listed_at=oldest),
+            later,
+        )
+    with session_factory() as session:
+        job = session.get(JobPosting, job_id)
+        assert job is not None
+        assert job.listed_at == oldest
+
+
+def test_persistence_backfills_missing_listed_at_on_existing_jobs(
+    session_factory: sessionmaker[Session],
+) -> None:
+    listed = datetime(2026, 1, 2, tzinfo=UTC)
+    with session_factory.begin() as session:
+        bootstrap_sources(session)
+        job = persist_posting(
+            session,
+            _posting(SourceName.SIMPLIFY, "Acme", listed_at=None),
+            listed,
+        )
+        job_id = job.id
+
+    with session_factory.begin() as session:
+        persist_posting(
+            session,
+            _posting(SourceName.SPEEDYAPPLY, "Acme", listed_at=listed),
+            listed,
+        )
+
+    with session_factory() as session:
+        job = session.get(JobPosting, job_id)
+        assert job is not None
+        assert job.listed_at == listed
