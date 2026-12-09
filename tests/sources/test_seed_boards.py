@@ -10,11 +10,11 @@ FIXTURES = Path(__file__).parents[1] / "fixtures"
 
 
 def test_seed_boards_are_distinct_and_cover_all_five_platforms() -> None:
-    assert len(SEED_BOARDS) == len({board.name for board in SEED_BOARDS}) == 95
+    assert len(SEED_BOARDS) == len({board.name for board in SEED_BOARDS}) == 90
     assert Counter(board.platform for board in SEED_BOARDS) == {
-        "greenhouse": 45,
-        "ashby": 41,
-        "lever": 5,
+        "greenhouse": 43,
+        "ashby": 39,
+        "lever": 4,
         "oracle": 1,
         "smartrecruiters": 3,
     }
