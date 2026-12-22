@@ -1,5 +1,5 @@
-import { PAGE_SIZE } from "../api";
-import type { JobFilters, JobPage } from "../api";
+import { PAGE_SIZE } from "../lib/api";
+import type { JobFilters, JobPage } from "../lib/api";
 
 function paginationItems(currentPage: number, totalPages: number): Array<number | "ellipsis"> {
   if (totalPages <= 7) return Array.from({ length: totalPages }, (_, index) => index + 1);

@@ -1,7 +1,7 @@
 import { useRef, type ReactNode } from "react";
-import type { JobFilters, SourceName } from "../api";
-import { NO_SOURCES } from "../filterState";
-import { sourceLabel } from "./format";
+import type { JobFilters, SourceName } from "../../lib/api";
+import { sourceLabel } from "../../lib/format";
+import { NO_SOURCES } from "./filterState";
 
 const LISTED_WITHIN_OPTIONS = [
   { value: "", label: "Any time" },

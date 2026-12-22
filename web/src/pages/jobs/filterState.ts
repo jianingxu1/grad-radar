@@ -1,4 +1,4 @@
-import type { JobFilters, SourceName } from "./api";
+import type { JobFilters, SourceName } from "../../lib/api";
 
 export const NO_SOURCES = "__none__";
 

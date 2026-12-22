@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { PAGE_SIZE, toSearchParams } from "./api";
-import { NO_SOURCES, filtersFromSearch, filtersToSearch } from "./filterState";
+import { NO_SOURCES, filtersFromSearch, filtersToSearch } from "../pages/jobs/filterState";
 
 describe("job feed query state", () => {
   it("serializes API filters with repeated source parameters and an offset", () => {

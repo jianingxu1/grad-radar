@@ -1,5 +1,5 @@
-import type { JobFilters, JobPage } from "../api";
-import { formatDate, sourceLabel } from "./format";
+import type { JobFilters, JobPage } from "../../lib/api";
+import { formatDate, sourceLabel } from "../../lib/format";
 
 export function JobFeed({
   page,

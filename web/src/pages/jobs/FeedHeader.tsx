@@ -1,6 +1,6 @@
 import type { RefObject } from "react";
 import type { User } from "@supabase/supabase-js";
-import { supabase } from "../supabase";
+import { supabase } from "../../lib/supabase";
 
 export function FeedHeader({
   user,
