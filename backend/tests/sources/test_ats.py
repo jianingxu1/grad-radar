@@ -4,7 +4,7 @@ import httpx
 import pytest
 import respx
 
-from app.sources.ats import (
+from app.sources.providers import (
     board_url,
     fetch_board,
     parse_ashby,

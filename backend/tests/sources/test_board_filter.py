@@ -2,13 +2,13 @@ from copy import deepcopy
 
 import pytest
 
-from app.sources.ats import BoardJob
-from app.sources.board_filter import (
+from app.sources.filters import (
     DEFAULT_FILTER,
     matches_board_filter,
     normalize_board_jobs,
     validate_filter,
 )
+from app.sources.providers import BoardJob
 
 
 def job(**changes: object) -> BoardJob:

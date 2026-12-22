@@ -1,4 +1,4 @@
-from app.sources.definitions import SOURCES, SourceName
+from app.sources.registry import SOURCES, SourceName
 
 
 def test_source_definitions_have_unique_names() -> None:

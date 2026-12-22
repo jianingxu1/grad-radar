@@ -6,12 +6,11 @@ from fastapi.testclient import TestClient
 from sqlalchemy import event, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.database.models import JobPosting, JobPostingSource, Source
+from app.core.db_models import JobPosting, JobPostingSource, Source
+from app.jobs.parsed import ParsedJobPosting
+from app.jobs.repository import persist_posting
 from app.main import create_app
-from app.models.parsed_job_posting import ParsedJobPosting
-from app.repositories.job_postings import persist_posting
-from app.sources.bootstrap import bootstrap_sources
-from app.sources.definitions import SourceName
+from app.sources.registry import SourceName, bootstrap_sources
 
 
 @pytest.mark.parametrize(

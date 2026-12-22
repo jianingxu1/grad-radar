@@ -1,8 +1,8 @@
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.database.models import Source
-from app.sources.board_filter import DEFAULT_FILTER
+from app.core.db_models import Source
+from app.sources.filters import DEFAULT_FILTER
 from app.sources.seed_boards import (
     LEGACY_DEFAULT_FILTERS,
     PREVIOUS_DEFAULT_FILTER,

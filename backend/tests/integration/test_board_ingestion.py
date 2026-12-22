@@ -7,10 +7,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.database.models import JobPosting, JobPostingSource, Source
+from app.core.db_models import JobPosting, JobPostingSource, Source
+from app.ingestion import boards as board_ingestion
 from app.main import create_app
-from app.services import board_ingestion
-from app.sources.board_filter import DEFAULT_FILTER
+from app.sources.filters import DEFAULT_FILTER
 
 
 def _sync(session_factory: sessionmaker[Session], client: httpx.Client) -> str:

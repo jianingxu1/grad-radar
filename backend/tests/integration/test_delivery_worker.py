@@ -9,14 +9,14 @@ import pytest
 from sqlalchemy import Engine, delete, text
 from sqlalchemy.orm import sessionmaker
 
-from app.database.models import (
+from app.core.db_models import (
     JobPosting,
     NotificationDelivery,
     NotificationOutbox,
     TelegramConnection,
 )
-from app.services.notifications import deliver_pending
-from app.services.telegram import TelegramClient, TelegramDelivery
+from app.notifications.service import deliver_pending
+from app.notifications.telegram import TelegramClient, TelegramDelivery
 
 
 @pytest.fixture

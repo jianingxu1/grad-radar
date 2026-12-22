@@ -4,8 +4,8 @@ from uuid import UUID, uuid4
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.database.models import JobPosting, NotificationOutbox, TelegramConnection
-from app.services.notifications import (
+from app.core.db_models import JobPosting, NotificationOutbox, TelegramConnection
+from app.notifications.service import (
     connection_state,
     consume_start,
     create_link_intent,

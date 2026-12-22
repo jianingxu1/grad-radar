@@ -9,16 +9,16 @@ from httpx import Response
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session, sessionmaker
 
-import app.services.github_ingestion as github_ingestion
-from app.database.models import (
+import app.ingestion.github as github_ingestion
+from app.core.db_models import (
     JobPosting,
     JobPostingSource,
     NotificationOutbox,
     Source,
     TelegramConnection,
 )
-from app.services.github_ingestion import ingest_all, ingest_source
-from app.sources.definitions import SOURCES, SourceName
+from app.ingestion.github import ingest_all, ingest_source
+from app.sources.registry import SOURCES, SourceName
 
 
 def _commit_response(sha: str) -> Response:

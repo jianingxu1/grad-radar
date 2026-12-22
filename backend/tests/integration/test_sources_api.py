@@ -4,11 +4,11 @@ from typing import Any
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.api import routes
+from app.core import auth
+from app.core.auth import get_current_user, get_source_admin
 from app.main import create_app
-from app.services import auth
-from app.services.auth import get_current_user, get_source_admin
-from app.sources.bootstrap import bootstrap_sources
+from app.sources import router as routes
+from app.sources.registry import bootstrap_sources
 
 
 def test_sources_list_is_public_and_create_requires_admin(

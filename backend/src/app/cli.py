@@ -4,14 +4,14 @@ from datetime import UTC, datetime
 
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.config.settings import get_settings
-from app.database.session import create_session_factory, transaction
-from app.logging import configure_logging
-from app.services.board_ingestion import ingest_all_boards
-from app.services.github_ingestion import IngestionSummary, ingest_all
-from app.services.notifications import deliver_pending
-from app.services.telegram import TelegramClient
-from app.sources.bootstrap import bootstrap_sources
+from app.core.database import create_session_factory, transaction
+from app.core.logging import configure_logging
+from app.core.settings import get_settings
+from app.ingestion.boards import ingest_all_boards
+from app.ingestion.github import IngestionSummary, ingest_all
+from app.notifications.service import deliver_pending
+from app.notifications.telegram import TelegramClient
+from app.sources.registry import bootstrap_sources
 from app.sources.seed_boards import bootstrap_seed_boards
 
 logger = logging.getLogger(__name__)

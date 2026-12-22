@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from app.sources.definitions import SourceName
-from app.sources.parsing import SimplifyParser, SpeedyApplyParser, get_parser
+from app.sources.providers.github_markdown import SimplifyParser, SpeedyApplyParser, get_parser
+from app.sources.registry import SourceName
 
 
 def test_speedyapply_parser_maps_headers_and_posting_link() -> None:
@@ -35,7 +35,7 @@ def test_simplify_parser_selects_apply_link_and_us_row() -> None:
 def test_parser_logs_ineligible_location(caplog: pytest.LogCaptureFixture) -> None:
     fixture = Path(__file__).parents[1] / "fixtures" / "simplify_new_grad.md"
 
-    with caplog.at_level(logging.DEBUG, logger="app.sources.parsing"):
+    with caplog.at_level(logging.DEBUG, logger="app.sources.providers.github_markdown"):
         SimplifyParser().parse(fixture.read_text(), datetime(2026, 1, 3, tzinfo=UTC))
 
     assert "ingestion.posting.ineligible source=simplify" in caplog.text

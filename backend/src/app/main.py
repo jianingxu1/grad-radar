@@ -2,8 +2,10 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.api.routes import create_router
-from app.config.settings import get_settings
+from app.core.settings import get_settings
+from app.jobs.router import create_router as create_jobs_router
+from app.notifications.router import create_router as create_notifications_router
+from app.sources.router import create_router as create_sources_router
 
 
 def create_app(session_factory: sessionmaker[Session] | None = None) -> FastAPI:
@@ -25,7 +27,9 @@ def create_app(session_factory: sessionmaker[Session] | None = None) -> FastAPI:
             "jobs_url": "/v1/jobs",
         }
 
-    app.include_router(create_router(session_factory))
+    app.include_router(create_jobs_router(session_factory))
+    app.include_router(create_sources_router(session_factory))
+    app.include_router(create_notifications_router(session_factory))
     return app
 
 

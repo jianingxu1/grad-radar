@@ -2,8 +2,8 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from app.sources.ats import parse_ashby, parse_greenhouse, parse_lever
-from app.sources.board_filter import DEFAULT_FILTER, matches_board_filter
+from app.sources.filters import DEFAULT_FILTER, matches_board_filter
+from app.sources.providers import parse_ashby, parse_greenhouse, parse_lever
 from app.sources.seed_boards import SEED_BOARDS
 
 FIXTURES = Path(__file__).parents[1] / "fixtures"

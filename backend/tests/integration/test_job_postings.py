@@ -4,16 +4,15 @@ import pytest
 from sqlalchemy import Connection, event, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.database.models import JobPosting, JobPostingSource, Source
-from app.domain.job_posting_normalization import normalize_apply_url
-from app.models.parsed_job_posting import ParsedJobPosting
-from app.repositories.job_postings import (
+from app.core.db_models import JobPosting, JobPostingSource, Source
+from app.jobs.normalization import normalize_apply_url
+from app.jobs.parsed import ParsedJobPosting
+from app.jobs.repository import (
     persist_posting,
     persist_postings,
     persist_postings_with_new_ids,
 )
-from app.sources.bootstrap import bootstrap_sources
-from app.sources.definitions import SourceName
+from app.sources.registry import SourceName, bootstrap_sources
 
 
 def _posting(

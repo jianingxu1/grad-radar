@@ -5,9 +5,9 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.database.models import Source
-from app.sources.ats import Platform, board_url
-from app.sources.board_filter import DEFAULT_FILTER
+from app.core.db_models import Source
+from app.sources.filters import DEFAULT_FILTER
+from app.sources.providers import Platform, board_url
 
 
 @dataclass(frozen=True)

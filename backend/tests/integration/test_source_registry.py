@@ -1,8 +1,8 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.database.models import JobPostingSource, Source
-from app.sources.bootstrap import bootstrap_sources
+from app.core.db_models import JobPostingSource, Source
+from app.sources.registry import bootstrap_sources
 
 GITHUB_SOURCE_URLS = {
     "simplify": (
