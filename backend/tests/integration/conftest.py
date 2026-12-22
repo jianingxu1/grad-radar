@@ -11,7 +11,7 @@ from testcontainers.community.postgres import PostgresContainer
 def integration_engine() -> Iterator[Engine]:
     with PostgresContainer("postgres:17-alpine", driver="psycopg") as container:
         engine = create_engine(container.get_connection_url(), pool_pre_ping=True)
-        migrations = sorted((Path(__file__).parents[2] / "supabase" / "migrations").glob("*.sql"))
+        migrations = sorted((Path(__file__).parents[3] / "supabase" / "migrations").glob("*.sql"))
         with engine.begin() as connection:
             connection.exec_driver_sql("create role anon")
             connection.exec_driver_sql("create role authenticated")

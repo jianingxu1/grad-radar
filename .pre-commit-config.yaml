@@ -3,12 +3,17 @@ repos:
     rev: v0.17.2
     hooks:
       - id: ruff-check
-        args: [--fix]
+        files: ^backend/
+        args: [--fix, --config, backend/pyproject.toml]
       - id: ruff-format
+        files: ^backend/
+        args: [--config, backend/pyproject.toml]
   - repo: local
     hooks:
       - id: pyright
         name: pyright
-        entry: uv run pyright
+        entry: uv --directory backend run pyright
         language: system
+        files: ^backend/
         types: [python]
+        pass_filenames: false
