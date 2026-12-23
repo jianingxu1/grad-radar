@@ -3,7 +3,7 @@
   <p>
     GradRadar helps U.S. new grads find software engineering roles early by bringing the newest listings from multiple job trackers into one place, with opt-in Telegram notifications for new matches.
   </p>
-  <img width="600" height="400" alt="GradRadar website" src="docs/images/gradradar-feed.png">
+  <img width="640" height="400" alt="GradRadar website" src="docs/images/gradradar-feed.png">
   <p>
     <a href="https://gradradar-web.vercel.app">Live website</a>  
   </p>
