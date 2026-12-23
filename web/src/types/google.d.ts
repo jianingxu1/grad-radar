@@ -14,7 +14,7 @@ interface GoogleIdentityServices {
       shape: "rectangular" | "pill" | "circle" | "square";
       size: "large";
       text: "sign_in" | "continue_with";
-      theme: "outline";
+      theme: "outline" | "filled_blue" | "filled_black";
       width: number;
     },
   ): void;

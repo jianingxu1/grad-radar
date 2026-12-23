@@ -80,7 +80,7 @@ export function App() {
         googleButtonRef.current.replaceChildren();
         buttonWidth = window.innerWidth < 640 ? 200 : 220;
         window.google.accounts.id.renderButton(googleButtonRef.current, {
-          theme: "outline",
+          theme: "filled_black",
           size: "large",
           text: "sign_in",
           shape: "rectangular",

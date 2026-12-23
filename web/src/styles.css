@@ -1,22 +1,35 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
 @layer base {
-  body {
-    @apply m-0 min-w-80 bg-white font-sans antialiased;
+  html {
+    color-scheme: dark;
   }
+
+  body {
+    @apply m-0 min-w-80 bg-[#09090b] font-sans text-zinc-100 antialiased selection:bg-violet-500/30 selection:text-violet-100;
+  }
+
   input,
   select {
-    @apply w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-950 outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-200;
+    @apply w-full rounded-lg border border-zinc-800 bg-[#111114] px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 outline-none transition focus:border-zinc-500 focus:ring-2 focus:ring-violet-500/20;
   }
+
   select {
-    @apply appearance-none pr-10;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='m3 6 5 5 5-5' stroke='%230f172a' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-    background-position: right 1rem center;
+    @apply appearance-none pr-9;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='m4 6 4 4 4-4' stroke='%23a1a1aa' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-position: right 0.75rem center;
     background-repeat: no-repeat;
   }
+
   input[type="checkbox"] {
-    @apply size-4 accent-indigo-600;
+    @apply size-4 rounded border-zinc-700 bg-zinc-900 accent-violet-400;
   }
+
   button,
   a,
   summary,
@@ -25,13 +38,20 @@
   input[type="radio"] {
     @apply cursor-pointer;
   }
+
   button {
-    @apply rounded bg-slate-900 px-3 py-1.5 text-sm font-medium text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:bg-slate-300;
+    @apply rounded-md bg-zinc-100 px-3 py-1.5 text-sm font-medium text-zinc-950 transition hover:bg-white disabled:cursor-not-allowed disabled:bg-zinc-800 disabled:text-zinc-500;
   }
+
   .button-secondary {
-    @apply bg-white text-slate-700 ring-1 ring-inset ring-slate-300 hover:bg-slate-50;
+    @apply bg-[#18181b] text-zinc-200 ring-1 ring-inset ring-zinc-800 hover:bg-zinc-800 hover:text-white disabled:bg-zinc-900 disabled:text-zinc-600;
   }
+
+  .button-ghost {
+    @apply bg-transparent text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100;
+  }
+
   a {
-    @apply text-indigo-700 hover:text-indigo-900 focus:outline-none focus:ring-2 focus:ring-indigo-300;
+    @apply text-violet-300 transition hover:text-violet-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/50;
   }
 }

@@ -114,24 +114,59 @@ export function JobsPage({
   }
 
   return (
-    <main className="flex min-h-screen flex-col bg-white text-slate-950">
-      <div className="border-b border-slate-200">
-        <div className="mx-auto w-full max-w-[1800px] px-5 pt-5 sm:px-8">
+    <main className="flex min-h-screen flex-col bg-[#09090b] text-zinc-100">
+      <div className="sticky top-0 z-30 border-b border-zinc-800/80 bg-[#09090b]/90 backdrop-blur-md">
+        <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
           <FeedHeader
             user={user}
             googleLoadError={googleLoadError}
             googleButtonRef={googleButtonRef}
             onNavigate={onNavigate}
             onSignOut={onSignOut}
+            sourceFreshness={page?.source_freshness}
           />
         </div>
       </div>
-      <div className="mx-auto w-full max-w-[1800px] flex-1 px-5 py-5 sm:px-8">
+
+      <div className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
+        <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="text-xl font-semibold tracking-tight text-zinc-50 sm:text-2xl">
+              U.S. New-Grad SWE Radar
+            </h1>
+            <p className="mt-1 text-xs text-zinc-400 sm:text-sm">
+              Deduplicated entry-level software engineering roles from community trackers and direct
+              company boards.
+            </p>
+          </div>
+          {page && (
+            <div className="flex items-center gap-5">
+              <div className="text-left lg:text-right">
+                <div className="text-base font-semibold tabular-nums text-zinc-100">
+                  {page.total}
+                </div>
+                <div className="text-[11px] text-zinc-500">Matching roles</div>
+              </div>
+              <div className="h-7 w-px bg-zinc-800" aria-hidden="true" />
+              <div className="text-left lg:text-right">
+                <div className="text-base font-semibold tabular-nums text-zinc-100">
+                  {page.source_freshness.length}
+                </div>
+                <div className="text-[11px] text-zinc-500">Sources</div>
+              </div>
+            </div>
+          )}
+        </div>
+
         {authError && (
-          <p className="mb-3 text-sm text-red-700" role="alert">
+          <p
+            className="mb-4 rounded-lg border border-red-500/30 bg-red-950/30 px-3.5 py-2.5 text-sm text-red-300"
+            role="alert"
+          >
             {authError}
           </p>
         )}
+
         <FeedFilters
           filters={filters}
           onChange={changeFilters}
@@ -140,6 +175,7 @@ export function JobsPage({
           onCheckAll={() => changeFilters({ sources: [] })}
           sources={page?.source_freshness.map((source) => source.name) ?? []}
         />
+
         <JobFeed
           page={page}
           loading={loading}
@@ -153,13 +189,16 @@ export function JobsPage({
           onClearFilters={() => changeFilters(defaultFilters)}
           onSort={changeSort}
         />
+
         {page && page.total > 0 && (
           <Pagination filters={filters} page={page} onChangePage={changePage} />
         )}
       </div>
-      <footer className="border-t border-slate-200 px-5 py-5 sm:px-8">
-        <div className="mx-auto max-w-[1800px] text-sm font-medium tracking-tight text-slate-400">
-          © GradRadar
+
+      <footer className="border-t border-zinc-800/80 px-4 py-5 sm:px-6">
+        <div className="mx-auto flex max-w-6xl items-center justify-between text-xs text-zinc-500">
+          <span>© GradRadar</span>
+          <span className="text-[11px] text-zinc-600">Updated every 15m</span>
         </div>
       </footer>
     </main>

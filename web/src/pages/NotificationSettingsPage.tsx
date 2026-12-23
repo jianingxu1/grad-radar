@@ -79,63 +79,85 @@ export function NotificationSettingsPage({
 
   return (
     <PageShell label="Notifications" onNavigate={onNavigate}>
-      <section aria-labelledby="notifications-heading">
-        <h2 className="text-3xl font-semibold tracking-tight" id="notifications-heading">
-          Notifications
-        </h2>
-        <p className="mt-3 max-w-2xl text-slate-600">
-          Manage Telegram alerts for newly discovered GradRadar jobs.
-        </p>
-      </section>
-      {!user ? (
-        <p className="mt-4 max-w-2xl text-slate-600">
-          Don’t miss new jobs — sign in for Telegram alerts.
-        </p>
-      ) : (
-        <>
-          <section className="mt-6 rounded border border-slate-200 p-6" aria-live="polite">
-            {error && (
-              <p className="mb-4 text-red-700" role="alert">
-                {error}
-              </p>
-            )}
-            {!settings && !settingsLoaded ? (
-              <p>Loading notification settings…</p>
-            ) : !settings ? (
-              <button
-                onClick={() => {
-                  setSettingsLoaded(false);
-                  void load();
-                }}
-              >
-                Try again
-              </button>
-            ) : (
-              <NotificationState
-                settings={settings}
-                busy={busy}
-                onConnect={() => void connect()}
-                onStop={() => void stop()}
-              />
-            )}
-          </section>
-          <section className="mt-8 max-w-2xl" aria-labelledby="telegram-setup-heading">
-            <h3 className="text-xl font-semibold" id="telegram-setup-heading">
-              How to set up Telegram alerts
-            </h3>
-            <ol className="mt-4 list-decimal space-y-2 pl-6 text-slate-700">
-              <li>Install Telegram on your phone or computer and sign in.</li>
-              <li>Click the Telegram button above to open the GradRadar bot in Telegram.</li>
-              <li>Press Start in the bot chat to finish connecting.</li>
-              <li>Once you receive “Telegram alerts connected.” in the chat, you are done!</li>
-            </ol>
-            <p className="mt-4 text-slate-600">
-              New job postings will be sent to that chat. Turn on Telegram notifications on your
-              phone or computer so you don’t miss them.
+      <div className="mx-auto max-w-2xl">
+        <section aria-labelledby="notifications-heading">
+          <h2
+            className="text-2xl font-semibold tracking-tight text-zinc-50"
+            id="notifications-heading"
+          >
+            Notifications
+          </h2>
+          <p className="mt-2 text-sm text-zinc-400">
+            Manage Telegram alerts for newly discovered GradRadar jobs.
+          </p>
+        </section>
+
+        {!user ? (
+          <div className="mt-6 rounded-xl border border-zinc-800 bg-[#111114] p-6">
+            <p className="text-sm text-zinc-300">
+              Don’t miss new jobs — sign in for Telegram alerts.
             </p>
-          </section>
-        </>
-      )}
+            <button className="mt-4" onClick={() => onNavigate("/")} type="button">
+              Return to sign in
+            </button>
+          </div>
+        ) : (
+          <>
+            <section
+              className="mt-6 rounded-xl border border-zinc-800 bg-[#111114] p-6"
+              aria-live="polite"
+            >
+              {error && (
+                <p
+                  className="mb-4 rounded-lg border border-red-500/30 bg-red-950/30 px-3.5 py-2.5 text-sm text-red-300"
+                  role="alert"
+                >
+                  {error}
+                </p>
+              )}
+              {!settings && !settingsLoaded ? (
+                <p className="text-xs text-zinc-400">Loading notification settings…</p>
+              ) : !settings ? (
+                <button
+                  onClick={() => {
+                    setSettingsLoaded(false);
+                    void load();
+                  }}
+                  type="button"
+                >
+                  Try again
+                </button>
+              ) : (
+                <NotificationState
+                  settings={settings}
+                  busy={busy}
+                  onConnect={() => void connect()}
+                  onStop={() => void stop()}
+                />
+              )}
+            </section>
+
+            <section
+              className="mt-6 rounded-xl border border-zinc-800/80 bg-[#111114]/50 p-6"
+              aria-labelledby="telegram-setup-heading"
+            >
+              <h3 className="text-base font-semibold text-zinc-100" id="telegram-setup-heading">
+                How to set up Telegram alerts
+              </h3>
+              <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-zinc-300">
+                <li>Install Telegram on your phone or computer and sign in.</li>
+                <li>Click the Telegram button above to open the GradRadar bot in Telegram.</li>
+                <li>Press Start in the bot chat to finish connecting.</li>
+                <li>Once you receive “Telegram alerts connected.” in the chat, you are done!</li>
+              </ol>
+              <p className="mt-4 text-xs leading-relaxed text-zinc-400">
+                New job postings will be sent to that chat. Turn on Telegram notifications on your
+                phone or computer so you don’t miss them.
+              </p>
+            </section>
+          </>
+        )}
+      </div>
     </PageShell>
   );
 }
@@ -154,11 +176,20 @@ function NotificationState({
   if (settings.status === "connected") {
     return (
       <>
-        <p>
+        <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-400">
+          <span className="size-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
+          Connected
+        </div>
+        <p className="text-sm leading-relaxed text-zinc-300">
           Telegram alerts are on. You’ll receive a message whenever GradRadar detects a new job
           posting, so you can apply early.
         </p>
-        <button className="mt-4 bg-red-600 hover:bg-red-700" disabled={busy} onClick={onStop}>
+        <button
+          className="mt-4 bg-red-600 text-white hover:bg-red-700"
+          disabled={busy}
+          onClick={onStop}
+          type="button"
+        >
           Stop notifications
         </button>
       </>
@@ -167,24 +198,35 @@ function NotificationState({
   if (settings.status === "pending") {
     return (
       <>
-        <p>
+        <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-medium text-amber-300">
+          <span className="size-1.5 rounded-full bg-amber-400" aria-hidden="true" />
+          Pending confirmation
+        </div>
+        <p className="text-sm leading-relaxed text-zinc-300">
           Open Telegram and press Start to finish connecting. This link expires{" "}
           {settings.expires_at ? formatDate(settings.expires_at) : "soon"}.
         </p>
-        <button className="mt-4" disabled={busy} onClick={onConnect}>
-          Open Telegram
-        </button>
-        <button className="button-secondary ml-2 mt-4" disabled={busy} onClick={onConnect}>
-          Create a new link
-        </button>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button disabled={busy} onClick={onConnect} type="button">
+            Open Telegram
+          </button>
+          <button className="button-secondary" disabled={busy} onClick={onConnect} type="button">
+            Create a new link
+          </button>
+        </div>
       </>
     );
   }
   if (settings.status === "disabled") {
     return (
       <>
-        <p>Telegram alerts are off or the bot can no longer message this chat.</p>
-        <button className="mt-4" disabled={busy} onClick={onConnect}>
+        <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-zinc-800 px-2.5 py-0.5 text-[11px] font-medium text-zinc-400">
+          Disconnected
+        </div>
+        <p className="text-sm leading-relaxed text-zinc-300">
+          Telegram alerts are off or the bot can no longer message this chat.
+        </p>
+        <button className="mt-4" disabled={busy} onClick={onConnect} type="button">
           Reconnect Telegram
         </button>
       </>
@@ -192,11 +234,14 @@ function NotificationState({
   }
   return (
     <>
-      <p>
+      <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-zinc-800 px-2.5 py-0.5 text-[11px] font-medium text-zinc-400">
+        Not connected
+      </div>
+      <p className="text-sm leading-relaxed text-zinc-300">
         Connect Telegram to get alerts for jobs GradRadar discovers after you confirm the
         connection.
       </p>
-      <button className="mt-4" disabled={busy} onClick={onConnect}>
+      <button className="mt-4" disabled={busy} onClick={onConnect} type="button">
         Connect Telegram
       </button>
     </>

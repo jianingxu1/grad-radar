@@ -4,11 +4,14 @@ import { PageShell } from "../components/PageShell";
 export function FaqPage({ onNavigate }: { onNavigate: (path: "/") => void }) {
   return (
     <PageShell label="Frequently asked questions" onNavigate={onNavigate}>
-      <section aria-labelledby="faq-heading">
-        <h2 className="text-3xl font-semibold tracking-tight" id="faq-heading">
+      <section aria-labelledby="faq-heading" className="mx-auto max-w-3xl">
+        <h2 className="text-2xl font-semibold tracking-tight text-zinc-50" id="faq-heading">
           How GradRadar works
         </h2>
-        <dl className="mt-8 divide-y divide-slate-200 border-y border-slate-200">
+        <p className="mt-2 text-sm text-zinc-400">
+          Everything you need to know about our sources, refresh cadence, and Telegram alerts.
+        </p>
+        <dl className="mt-6 divide-y divide-zinc-800/80 rounded-xl border border-zinc-800 bg-[#111114] px-5">
           <FaqItem question="What jobs does GradRadar show?">
             Full-time U.S. entry-level software engineering roles for 2026 and 2027 bachelor&apos;s
             and master&apos;s graduates. GradRadar checks the new-grad sections of Simplify and
@@ -43,9 +46,9 @@ export function FaqPage({ onNavigate }: { onNavigate: (path: "/") => void }) {
 
 function FaqItem({ question, children }: { question: string; children: ReactNode }) {
   return (
-    <div className="py-6">
-      <dt className="text-base font-semibold">{question}</dt>
-      <dd className="mt-2 max-w-3xl leading-7 text-slate-600">{children}</dd>
+    <div className="py-5">
+      <dt className="text-sm font-semibold text-zinc-100">{question}</dt>
+      <dd className="mt-2 text-sm leading-6 text-zinc-400">{children}</dd>
     </div>
   );
 }
