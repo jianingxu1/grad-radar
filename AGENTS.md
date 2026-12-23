@@ -19,11 +19,13 @@
 
 ## Repository layout
 
-- Top-level folders: `.github/workflows/` holds CI and manual ingestion;
-  `backend/` holds the Python backend (`src/`, `tests/`, `pyproject.toml`,
-  `uv.lock`, Railway configs); `docs/` holds project guides and `docs/notes/`
-  archived reports; `supabase/` holds database config and migrations; `web/`
-  holds the frontend. Document every new top-level project folder here.
+- Top-level folders: `.github/workflows/` holds CI, Railway IaC automation, and
+  manual ingestion; `.railway/` holds Railway Infrastructure as Code
+  (`railway.ts` and its SDK manifest); `backend/` holds the Python backend
+  (`src/`, `tests/`, `pyproject.toml`, `uv.lock`); `docs/` holds project guides
+  and `docs/notes/` archived reports; `supabase/` holds database config and
+  migrations; `web/` holds the frontend. Document every new top-level project
+  folder here.
 - Railway runs from the `backend/` root directory and executes
   `python -m app.cli ingest` every 15 minutes in production. The GitHub Actions
   ingestion workflow is manual, not the production schedule. A separate Railway

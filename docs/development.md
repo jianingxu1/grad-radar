@@ -82,6 +82,25 @@ roll back the delivery transaction and exit nonzero; pending work can be retried
 on the next scheduled run. Telegram API failures retain the existing outbox retry
 handling.
 
+## Railway Infrastructure as Code
+
+All three production Railway services (`grad-radar`, `ingest-job-sources`, and
+`telegram-notifications`) are defined in `.railway/railway.ts` with
+`variables: { managed: false }` so secrets stay managed in Railway and are never
+committed to git.
+
+- Pull requests touching `.railway/**` automatically run `railway config plan`
+  via `.github/workflows/railway-config.yml` and post the diff as a PR comment.
+- Merging the PR automatically applies that exact reviewed plan artifact using
+  the `RAILWAY_TOKEN` repository secret (a Railway project token scoped to the
+  `production` environment).
+- To preview changes locally:
+
+```bash
+npm --prefix .railway ci
+railway config plan
+```
+
 ## Run locally
 
 ```bash
