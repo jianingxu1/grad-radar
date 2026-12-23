@@ -10,3 +10,4 @@ htmlcov/
 .env.*
 !.env.example
 *.sqlite3
+output/

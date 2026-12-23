@@ -1,40 +1,54 @@
 # Project structure
 
-- `.github/workflows/` contains CI workflows. `ingest.yml` runs GitHub source
-  ingestion when triggered manually.
-- `docs/` contains project guides and design notes. Start with
-  `system-design.md` for design decisions and `frontend-testing.md` for browser
-  checks.
-- `src/app/` contains the Python backend.
-  - `main.py` creates the FastAPI app.
-  - `cli.py` runs source bootstrap and ingestion commands. The ingestion command
-    also delivers pending Telegram notifications.
-  - `api/` contains HTTP routes and response schemas.
-  - `config/` loads environment settings.
-  - `database/` contains SQLAlchemy models and session setup.
-  - `domain/` contains pure normalization and eligibility rules.
-  - `models/` contains validated internal data models.
-  - `repositories/` contains database persistence logic.
-  - `services/` contains auth, GitHub and company-board ingestion,
-    notifications, and Telegram delivery logic.
-  - `sources/` defines the GitHub trackers, board adapters, default filters,
-    seed boards, and parsers.
+- `.github/workflows/` contains GitHub Actions workflows: `ci.yml` runs backend
+  and frontend checks on pull requests and pushes to `main`, and `ingest.yml`
+  runs GitHub source ingestion when triggered manually.
+- `backend/` contains the Python backend, tests, dependency lockfile, and
+  Railway config-as-code files (`railway.api.toml`, `railway.ingest.toml`,
+  `railway.deliver.toml`).
+  - `src/app/` contains the application package organized by feature:
+    - `main.py` creates the FastAPI app and mounts the feature routers.
+    - `cli.py` runs `bootstrap-sources`, `ingest`, and `deliver-notifications`.
+    - `core/` holds shared infrastructure: `settings.py`, `logging.py`,
+      `database.py`, `db_models.py` (centralized SQLAlchemy ORM tables), and
+      `auth.py` (Supabase JWT verification and admin checks).
+    - `jobs/` holds job posting schemas, `/health` and `/v1/jobs` routes,
+      database queries and upserts (`repository.py`), `parsed.py`,
+      `normalization.py`, and `eligibility.py`.
+    - `sources/` holds `/v1/sources` and `/v1/me/source-admin` routes and
+      schemas, `registry.py` (GitHub tracker definitions and bootstrap),
+      `seed_boards.py`, `filters.py`, and per-platform adapters under
+      `providers/` (`github_markdown.py`, `greenhouse.py`, `ashby.py`,
+      `lever.py`, `oracle.py`, `smartrecruiters.py`).
+    - `ingestion/` holds the GitHub (`github.py`) and company-board
+      (`boards.py`) ingestion pipelines.
+    - `notifications/` holds `/v1/me/notification-settings`, `/v1/me/telegram/*`,
+      and `/v1/integrations/telegram/webhook` routes and schemas, outbox/delivery
+      logic (`service.py`), and the Telegram Bot API client (`telegram.py`).
+  - `tests/` mirrors `src/app/` (`core/`, `jobs/`, `sources/`, `ingestion/`,
+    `notifications/`, plus `integration/` and `fixtures/`).
+  - `pyproject.toml`, `uv.lock`, `pyrightconfig.json`, and `.python-version`
+    configure Python dependencies and static checks.
+  - `.env.example` lists backend and shared settings.
+- `docs/` contains living project guides (`system-design.md`, `development.md`,
+  `project-structure.md`, `frontend-testing.md`, `contributor-reference.md`).
+  `docs/notes/` stores dated point-in-time audit and investigation reports.
 - `supabase/` contains local Supabase config and SQL migrations. The migrations
   define the job posting, source, and Telegram notification tables.
-- `tests/` contains Python unit and integration tests for the backend.
-  `tests/fixtures/` stores sample tracker files and board API responses.
 - `web/` contains the Vite, React, and TypeScript frontend.
-  - `src/App.tsx` coordinates routing, authentication, and feed state.
-  - `src/components/` contains the feed header, filters, listings, pagination,
-    and shared presentation helpers.
-  - `src/pages/` contains the Sources, FAQ, and notification settings pages.
-  - `src/api.ts` contains API types and fetch helpers.
-  - `src/filterState.ts` keeps feed filters in the URL.
-  - `src/supabase.ts` creates the optional Supabase browser client.
+  - `src/App.tsx` is a thin shell for routing, authentication, and page layout.
+  - `src/components/` contains shared UI primitives (`PageShell.tsx`,
+    `Pagination.tsx`).
+  - `src/lib/` contains non-UI utilities and clients (`api.ts`, `supabase.ts`,
+    `format.ts`) and their tests.
+  - `src/pages/` contains route-level pages (`FaqPage.tsx`, `SourcesPage.tsx`,
+    `NotificationSettingsPage.tsx`) and `src/pages/jobs/` (`JobsPage.tsx`,
+    `FeedHeader.tsx`, `FeedFilters.tsx`, `JobFeed.tsx`, `filterState.ts`, and
+    `JobsPage.test.tsx`).
+  - `src/types/` holds ambient TypeScript declarations (`google.d.ts`).
   - `public/` stores logo and icon assets.
   - `vercel.json` rewrites SPA routes to `index.html`.
-- `pyproject.toml`, `uv.lock`, `pyrightconfig.json`, and
-  `.pre-commit-config.yaml` configure Python dependencies and checks.
-  `web/package.json` and `web/package-lock.json` configure the frontend.
-- `.env.example` lists backend and shared settings. `web/.env.example` lists
-  browser-exposed settings. Never commit real `.env` files.
+  - `package.json`, `package-lock.json`, and `.env.example` configure frontend
+    dependencies and browser-exposed settings.
+- `.pre-commit-config.yaml` configures Ruff and Pyright pre-commit hooks for
+  `backend/`. Never commit real `.env` files.

@@ -2,7 +2,8 @@
 
 ## Production ingestion
 
-Railway runs `python -m app.cli ingest` every 15 minutes. Each run checks the
+Railway runs from the `backend/` root directory and executes
+`python -m app.cli ingest` every 15 minutes. Each run checks the
 GitHub trackers and enabled company boards and queues eligible alerts for new
 jobs. Telegram delivery runs independently, as described below. Board sync
 failures are recorded separately. The first successful sync of a board shows
@@ -11,8 +12,9 @@ its matching jobs without alerting for its backlog.
 Set `SOURCE_ADMIN_USER_IDS` to a comma-separated list of Supabase Auth user
 UUIDs in the Railway environment to allow Add Source and filter editing.
 Apply database migrations before deploying a worker or API that uses their
-columns. The configured company boards in `src/app/sources/seed_boards.py` are
-created by the ingestion worker; existing disabled boards remain disabled.
+columns. The configured company boards in
+`backend/src/app/sources/seed_boards.py` are created by the ingestion worker;
+existing disabled boards remain disabled.
 Oracle Recruiting sources also store `host` and `site_number` in
 `platform_config`. Use an HTTPS Oracle Cloud tenant hostname and a site number
 in the `CX` or `CX_<digits>` form. The source's `board_name` remains the
@@ -32,8 +34,8 @@ and applies a three-second timeout per PostgreSQL statement.
 
 ## Telegram delivery cron
 
-Create a separate Railway cron service from the same repository and backend root
-as ingestion:
+Create a separate Railway cron service from the same repository with Root
+Directory set to `backend` (same as the API and ingestion services):
 
 - Start command: `python -m app.cli deliver-notifications`
 - Cron schedule: `*/5 * * * *` (every five minutes, UTC)
@@ -72,7 +74,7 @@ Do not leave ingestion on the new revision without enabling the delivery service
 Run a delivery pass manually with:
 
 ```bash
-uv run python -m app.cli deliver-notifications
+uv --directory backend run python -m app.cli deliver-notifications
 ```
 
 A missing bot token fails before opening a database connection. Unexpected errors
@@ -83,20 +85,20 @@ handling.
 ## Run locally
 
 ```bash
-uv sync
-uv run uvicorn app.main:app --reload  # Backend: http://127.0.0.1:8000
+uv --directory backend sync
+uv --directory backend run uvicorn app.main:app --reload  # Backend: http://127.0.0.1:8000
 npm --prefix web ci
-npm --prefix web run dev              # Frontend: http://localhost:5173
+npm --prefix web run dev                                  # Frontend: http://localhost:5173
 ```
 
 ## Check changes
 
 ```bash
-uv run ruff check .
-uv run ruff format .
-uv run pyright
-uv run pytest
-uv run pre-commit run --all-files
+uv --directory backend run ruff check .
+uv --directory backend run ruff format .
+uv --directory backend run pyright
+uv --directory backend run pytest
+uv --directory backend run pre-commit run --all-files
 npm --prefix web run lint
 npm --prefix web run format:check
 npm --prefix web run test

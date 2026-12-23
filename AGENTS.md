@@ -20,22 +20,24 @@
 ## Repository layout
 
 - Top-level folders: `.github/workflows/` holds CI and manual ingestion;
-  `docs/` holds project notes; `src/` holds the Python backend; `supabase/`
-  holds database config and migrations; `tests/` holds backend tests; `web/`
+  `backend/` holds the Python backend (`src/`, `tests/`, `pyproject.toml`,
+  `uv.lock`, Railway configs); `docs/` holds project guides and `docs/notes/`
+  archived reports; `supabase/` holds database config and migrations; `web/`
   holds the frontend. Document every new top-level project folder here.
-- Railway runs `python -m app.cli ingest` every 15 minutes in production. The
-  GitHub Actions ingestion workflow is manual, not the production schedule.
-  A separate Railway cron runs `python -m app.cli deliver-notifications` every
-  five minutes; ingestion only queues notifications.
+- Railway runs from the `backend/` root directory and executes
+  `python -m app.cli ingest` every 15 minutes in production. The GitHub Actions
+  ingestion workflow is manual, not the production schedule. A separate Railway
+  cron runs `python -m app.cli deliver-notifications` every five minutes;
+  ingestion only queues notifications.
 
 ## Development rules
 
 - Use Python 3.13 and `uv` for dependencies, virtual environments, and
   commands. Do not use `pip` or Poetry in this repository.
-- Declare dependencies in `pyproject.toml` and commit `uv.lock` whenever they
-  change.
-- Store local credentials and notification tokens in `.env`. Never commit
-  `.env` files or secrets.
+- Declare dependencies in `backend/pyproject.toml` and commit `backend/uv.lock`
+  whenever they change.
+- Store local credentials and notification tokens in `backend/.env` (and
+  browser-exposed settings in `web/.env`). Never commit `.env` files or secrets.
 - Every new feature and behavior-changing bug fix must include focused unit
   tests. Update existing tests when changing established behavior.
 - Mock external HTTP calls in tests with `respx`; do not call live sources.
@@ -43,10 +45,11 @@
 ## Checks
 
 - Pre-commit runs Ruff and Pyright on staged Python changes. Run
-  `uv run pre-commit run --all-files` to check the whole repository.
-- Run `uv run pytest` after a feature, bug fix, refactor, test change, or
-  dependency change that can affect application behavior, and before opening a
-  pull request. Documentation-only changes do not need tests.
+  `uv --directory backend run pre-commit run --all-files` to check the whole
+  repository.
+- Run `uv --directory backend run pytest` after a feature, bug fix, refactor,
+  test change, or dependency change that can affect application behavior, and
+  before opening a pull request. Documentation-only changes do not need tests.
 
 ## Commits
 
