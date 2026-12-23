@@ -90,11 +90,7 @@ describe("JobsPage", () => {
     expect(applicationLink).toHaveAttribute("target", "_blank");
     expect(applicationLink).toHaveAttribute("rel", "noreferrer");
     expect(screen.getByLabelText("Sign in with Google")).toBeVisible();
-    expect(
-      screen.getByRole("button", {
-        name: "Sign in to set up and receive telegram notifications!",
-      }),
-    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Telegram Alerts" })).toBeVisible();
   });
 
   it("links each source to its source URL while the role links to the application", async () => {
@@ -132,30 +128,38 @@ describe("JobsPage", () => {
     );
   });
 
-  it("keeps every job column in a horizontally scrollable table", async () => {
+  it("renders a desktop table with all columns and a mobile card list", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => response }));
     renderJobsPage();
 
-    const listings = await screen.findByRole("region", {
-      name: /Job listings, scroll horizontally/,
-    });
+    const listings = await screen.findByRole("region", { name: "Job listings" });
     expect(listings).toHaveClass("overflow-x-auto");
     expect(listings).toHaveAttribute("tabindex", "0");
     const table = within(listings).getByRole("table");
-    expect(table).toHaveClass("min-w-[700px]", "lg:min-w-[900px]", "text-xs", "lg:text-sm");
     for (const column of ["Company", "Role", "Location", "Listed", "Source"]) {
       expect(within(table).getByRole("columnheader", { name: new RegExp(column) })).not.toHaveClass(
         "hidden",
       );
     }
     const row = within(table).getByRole("row", { name: /Figma/ });
-    expect(within(row).getAllByRole("cell")).toHaveLength(5);
+    expect(within(row).getAllByRole("cell")).toHaveLength(6);
     expect(row).toHaveTextContent("Boston, MA");
     expect(row).toHaveTextContent("Simplify");
-    expect(within(table).getByRole("button", { name: /Company/ })).toHaveClass(
-      "text-xs",
-      "lg:text-sm",
-    );
+  });
+
+  it("renders stacked job cards on mobile viewports", async () => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: true,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => response }));
+    renderJobsPage();
+
+    const cards = await screen.findByLabelText("Job listings cards");
+    expect(cards).toHaveTextContent("Platform Engineer, New Grad");
+    expect(cards).toHaveTextContent("Boston, MA");
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 
   it("keeps the newest filter result when an older request resolves late", async () => {
@@ -229,9 +233,6 @@ describe("JobsPage", () => {
     await screen.findByText("Platform Engineer, New Grad");
     fireEvent.click(screen.getByText("All sources (2)"));
     const sourceFilters = screen.getByRole("group", { name: "Source" });
-    expect(within(sourceFilters).getByText("All sources (2)").closest("details")).toHaveClass(
-      "max-w-96",
-    );
     expect(within(sourceFilters).getByText("GitHub sources")).toBeVisible();
     expect(within(sourceFilters).getByText("Company job boards")).toBeVisible();
     const simplifyCheckbox = within(sourceFilters).getByRole("checkbox", { name: "Simplify" });
@@ -258,22 +259,18 @@ describe("JobsPage", () => {
     expect(window.location.search).not.toContain("sources=");
   });
 
-  it("selects a date range from the styled dropdown and closes it", async () => {
+  it("selects a date range from the segmented quick-filter pills", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => response }));
     renderJobsPage();
 
     await screen.findByText("Platform Engineer, New Grad");
     const dateFilter = screen.getByRole("group", { name: "Listed within" });
-    const dateDetails = dateFilter.querySelector("details");
-    expect(dateDetails).not.toHaveAttribute("open");
-    fireEvent.click(dateFilter.querySelector("summary")!);
-    expect(dateDetails).toHaveAttribute("open");
-    fireEvent.click(within(dateFilter).getByRole("button", { name: "Past 24 hours" }));
-    expect(dateDetails).not.toHaveAttribute("open");
-    expect(dateFilter.querySelector("summary")).toHaveTextContent("Past 24 hours");
+    const past24Button = within(dateFilter).getByRole("button", { name: "Past 24 hours" });
+    expect(past24Button).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(past24Button);
+    expect(past24Button).toHaveAttribute("aria-pressed", "true");
     await waitFor(() => expect(window.location.search).toContain("listed_within_hours=24"));
 
-    fireEvent.click(dateFilter.querySelector("summary")!);
     fireEvent.click(within(dateFilter).getByRole("button", { name: "Any time" }));
     expect(window.location.search).not.toContain("listed_within_hours");
   });

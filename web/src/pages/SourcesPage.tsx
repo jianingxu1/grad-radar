@@ -114,31 +114,39 @@ export function SourcesPage({
 
   return (
     <PageShell label="Sources" onNavigate={onNavigate}>
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-semibold">Sources</h2>
-          <p className="text-sm text-slate-600">
-            Job listings come from GitHub trackers and company job boards.
+          <h2 className="text-2xl font-semibold tracking-tight text-zinc-50">Sources</h2>
+          <p className="mt-1 text-sm text-zinc-400">
+            Job listings come from GitHub trackers and direct company job boards.
           </p>
         </div>
         {isAdmin && (
-          <button className="button-secondary" onClick={() => setFormOpen((value) => !value)}>
+          <button
+            className="button-secondary text-xs sm:text-sm"
+            onClick={() => setFormOpen((value) => !value)}
+            type="button"
+          >
             Add Source
           </button>
         )}
       </div>
 
       {error && (
-        <p role="alert" className="mb-4 text-sm text-red-700">
+        <p
+          role="alert"
+          className="mb-4 rounded-lg border border-red-500/30 bg-red-950/30 px-3.5 py-2.5 text-sm text-red-300"
+        >
           {error}
         </p>
       )}
+
       {formOpen && isAdmin && (
         <form
           onSubmit={(event) => void add(event)}
-          className="mb-6 grid gap-3 rounded-lg border border-slate-200 p-4 sm:grid-cols-4"
+          className="mb-6 grid gap-3 rounded-xl border border-zinc-800 bg-[#111114] p-4 sm:grid-cols-4"
         >
-          <label className="grid gap-1 text-sm">
+          <label className="grid gap-1.5 text-xs font-medium text-zinc-400">
             Platform
             <select
               value={platform}
@@ -153,7 +161,7 @@ export function SourcesPage({
           </label>
           {platform === "oracle" && (
             <>
-              <label className="grid gap-1 text-sm">
+              <label className="grid gap-1.5 text-xs font-medium text-zinc-400">
                 Oracle tenant hostname
                 <input
                   required
@@ -162,7 +170,7 @@ export function SourcesPage({
                   placeholder="e.g. example.fa.ocs.oraclecloud.com"
                 />
               </label>
-              <label className="grid gap-1 text-sm">
+              <label className="grid gap-1.5 text-xs font-medium text-zinc-400">
                 Oracle site number
                 <input
                   required
@@ -174,7 +182,7 @@ export function SourcesPage({
               </label>
             </>
           )}
-          <label className="grid gap-1 text-sm">
+          <label className="grid gap-1.5 text-xs font-medium text-zinc-400">
             Board name
             <input
               required
@@ -184,7 +192,7 @@ export function SourcesPage({
               placeholder="e.g. stripe"
             />
           </label>
-          <label className="grid gap-1 text-sm">
+          <label className="grid gap-1.5 text-xs font-medium text-zinc-400">
             Company
             <input
               required
@@ -193,78 +201,124 @@ export function SourcesPage({
               placeholder="e.g. Stripe"
             />
           </label>
-          <button disabled={saving} className="button-secondary self-end" type="submit">
+          <button disabled={saving} className="self-end py-2" type="submit">
             {saving ? "Checking…" : "Add Source"}
           </button>
         </form>
       )}
 
       {loading ? (
-        <p>Loading sources…</p>
+        <div className="grid gap-0 overflow-hidden rounded-xl border border-zinc-800 bg-[#111114]">
+          {[1, 2, 3, 4].map((item) => (
+            <div
+              key={item}
+              className="h-12 animate-pulse border-b border-zinc-800/60 bg-zinc-900/40 last:border-b-0"
+            />
+          ))}
+        </div>
       ) : (
         <div
-          className="overflow-x-auto rounded-lg border border-slate-200"
+          className="overflow-x-auto rounded-xl border border-zinc-800 bg-[#111114]"
           role="region"
           aria-label="Sources table"
           tabIndex={0}
         >
-          <table className="min-w-[760px] w-full text-left text-sm">
-            <thead className="bg-slate-50 text-slate-600">
+          <table className="w-full min-w-[680px] text-left text-[13px]">
+            <thead className="border-b border-zinc-800 bg-[#141418] text-[11px] font-medium text-zinc-500">
               <tr>
-                <th className="p-3">Source</th>
-                <th className="p-3">Platform</th>
-                <th className="p-3">Status</th>
-                <th className="p-3">Last sync</th>
-                <th className="p-3">Filter</th>
-                {isAdmin && <th className="p-3">Manage</th>}
+                <th className="px-4 py-3 font-medium">Source</th>
+                <th className="px-4 py-3 font-medium">Platform</th>
+                <th className="px-4 py-3 font-medium">Status</th>
+                <th className="px-4 py-3 font-medium">Last sync</th>
+                <th className="px-4 py-3 font-medium">Filter</th>
+                {isAdmin && <th className="px-4 py-3 font-medium">Manage</th>}
               </tr>
             </thead>
-            <tbody>
-              {sources.map((source) => (
-                <tr key={source.id} className="border-t border-slate-200 align-top">
-                  <td className="p-3">
-                    <a
-                      className="text-blue-700 underline"
-                      href={source.url}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      {source.company_name ?? sourceLabel(source.name)}
-                    </a>
-                    <div className="text-xs text-slate-500">{source.board_name ?? source.name}</div>
-                  </td>
-                  <td className="p-3 capitalize">{source.platform}</td>
-                  <td className="p-3">
-                    {source.enabled ? (source.last_sync_status ?? "Pending") : "Disabled"}
-                  </td>
-                  <td className="p-3">{formatDate(source.last_successful_sync_at)}</td>
-                  <td className="p-3">
-                    {source.platform === "github" ? "Tracker curated" : "U.S. new-grad SWE"}
-                  </td>
-                  {isAdmin && (
-                    <td className="p-3">
-                      {source.platform !== "github" && (
-                        <div className="flex gap-2">
-                          <button
-                            className="button-secondary"
-                            disabled={saving}
-                            onClick={() => edit(source)}
-                          >
-                            Edit filter
-                          </button>
-                          <button
-                            className="button-secondary"
-                            disabled={saving}
-                            onClick={() => void save(source.id, { enabled: !source.enabled })}
-                          >
-                            {source.enabled ? "Disable" : "Enable"}
-                          </button>
-                        </div>
-                      )}
+            <tbody className="divide-y divide-zinc-800/60">
+              {sources.map((source) => {
+                const statusText = source.enabled
+                  ? (source.last_sync_status ?? "Pending")
+                  : "Disabled";
+                const isOk =
+                  source.enabled &&
+                  (statusText.toLowerCase() === "success" || statusText.toLowerCase() === "ok");
+
+                return (
+                  <tr key={source.id} className="align-middle transition hover:bg-[#19191f]">
+                    <td className="px-4 py-3">
+                      <a
+                        className="font-medium text-zinc-100 underline decoration-zinc-700 underline-offset-2 hover:text-violet-300"
+                        href={source.url}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {source.company_name ?? sourceLabel(source.name)}
+                      </a>
+                      <div className="mt-0.5 font-mono text-[11px] text-zinc-500">
+                        {source.board_name ?? source.name}
+                      </div>
                     </td>
-                  )}
-                </tr>
-              ))}
+                    <td className="px-4 py-3">
+                      <span className="rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[11px] font-medium capitalize text-zinc-300">
+                        {source.platform}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium capitalize ${
+                          isOk
+                            ? "bg-emerald-500/10 text-emerald-400"
+                            : !source.enabled
+                              ? "bg-zinc-800 text-zinc-500"
+                              : "bg-amber-500/10 text-amber-300"
+                        }`}
+                      >
+                        <span
+                          className={`size-1.5 rounded-full ${
+                            isOk
+                              ? "bg-emerald-400"
+                              : !source.enabled
+                                ? "bg-zinc-600"
+                                : "bg-amber-400"
+                          }`}
+                          aria-hidden="true"
+                        />
+                        {statusText}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-xs tabular-nums text-zinc-400">
+                      {formatDate(source.last_successful_sync_at)}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-zinc-400">
+                      {source.platform === "github" ? "Tracker curated" : "U.S. new-grad SWE"}
+                    </td>
+                    {isAdmin && (
+                      <td className="px-4 py-3">
+                        {source.platform !== "github" && (
+                          <div className="flex gap-2">
+                            <button
+                              className="button-secondary px-2.5 py-1 text-xs"
+                              disabled={saving}
+                              onClick={() => edit(source)}
+                              type="button"
+                            >
+                              Edit filter
+                            </button>
+                            <button
+                              className="button-secondary px-2.5 py-1 text-xs"
+                              disabled={saving}
+                              onClick={() => void save(source.id, { enabled: !source.enabled })}
+                              type="button"
+                            >
+                              {source.enabled ? "Disable" : "Enable"}
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -272,15 +326,15 @@ export function SourcesPage({
 
       {editingId && terms && isAdmin && (
         <form
-          className="mt-5 grid gap-3 rounded-lg border border-slate-200 p-4"
+          className="mt-5 grid gap-3 rounded-xl border border-zinc-800 bg-[#111114] p-5"
           onSubmit={(event) => {
             event.preventDefault();
             void save(editingId, { filter_config: terms });
           }}
         >
-          <h3 className="font-semibold">Edit source filter</h3>
+          <h3 className="text-base font-semibold text-zinc-100">Edit source filter</h3>
           {(["role_terms", "level_terms", "exclude_terms"] as const).map((key) => (
-            <label key={key} className="grid gap-1 text-sm">
+            <label key={key} className="grid gap-1.5 text-xs font-medium text-zinc-400">
               {key.replace("_", " ")} (comma separated)
               <input
                 required
@@ -297,8 +351,8 @@ export function SourcesPage({
               />
             </label>
           ))}
-          <div className="flex gap-2">
-            <button className="button-secondary" disabled={saving} type="submit">
+          <div className="mt-1 flex gap-2">
+            <button disabled={saving} type="submit">
               Save filter
             </button>
             <button className="button-secondary" type="button" onClick={() => setEditingId(null)}>

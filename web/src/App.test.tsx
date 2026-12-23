@@ -149,7 +149,7 @@ describe("App", () => {
     fireEvent.click(accountMenu);
     const signOutButton = screen.getByRole("button", { name: "Sign out" });
     expect(signOutButton).toBeVisible();
-    expect(signOutButton).toHaveClass("bg-transparent", "text-slate-700");
+    expect(signOutButton).toHaveClass("bg-transparent", "text-zinc-300");
     fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
     expect(await screen.findByRole("heading", { level: 2, name: "Notifications" })).toBeVisible();
     expect(window.location.pathname).toBe("/settings/notifications");
