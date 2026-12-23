@@ -106,7 +106,12 @@ export function FeedHeader({
             Google sign-in is unavailable. Refresh and try again.
           </span>
         ) : import.meta.env.VITE_GOOGLE_CLIENT_ID && supabase ? (
-          <div aria-label="Sign in with Google" className="min-h-[40px]" ref={googleButtonRef} />
+          <div
+            aria-label="Sign in with Google"
+            className="min-h-[40px]"
+            ref={googleButtonRef}
+            style={{ colorScheme: "light" }}
+          />
         ) : (
           <span className="text-xs text-zinc-500">Google sign-in is not configured</span>
         )}

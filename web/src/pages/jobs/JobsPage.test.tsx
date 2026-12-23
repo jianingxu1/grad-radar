@@ -89,7 +89,9 @@ describe("JobsPage", () => {
     expect(applicationLink).toHaveAttribute("href", response.items[0].apply_url);
     expect(applicationLink).toHaveAttribute("target", "_blank");
     expect(applicationLink).toHaveAttribute("rel", "noreferrer");
-    expect(screen.getByLabelText("Sign in with Google")).toBeVisible();
+    const googleSignIn = screen.getByLabelText("Sign in with Google");
+    expect(googleSignIn).toBeVisible();
+    expect(googleSignIn.style.colorScheme).toBe("light");
     expect(screen.getByRole("button", { name: "Telegram Alerts" })).toBeVisible();
   });
 
