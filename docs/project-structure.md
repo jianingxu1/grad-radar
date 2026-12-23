@@ -1,11 +1,14 @@
 # Project structure
 
 - `.github/workflows/` contains GitHub Actions workflows: `ci.yml` runs backend
-  and frontend checks on pull requests and pushes to `main`, and `ingest.yml`
-  runs GitHub source ingestion when triggered manually.
-- `backend/` contains the Python backend, tests, dependency lockfile, and
-  Railway config-as-code files (`railway.api.toml`, `railway.ingest.toml`,
-  `railway.deliver.toml`).
+  and frontend checks on pull requests and pushes to `main`, `railway-config.yml`
+  plans and applies `.railway/` infrastructure changes on pull requests and
+  merges, and `ingest.yml` runs GitHub source ingestion when triggered manually.
+- `.railway/` contains Railway Infrastructure as Code (`railway.ts`,
+  `package.json`, `package-lock.json`) defining the `grad-radar` API and
+  `ingest-job-sources` / `telegram-notifications` cron services (environment
+  variables remain unmanaged in Railway).
+- `backend/` contains the Python backend, tests, and dependency lockfile.
   - `src/app/` contains the application package organized by feature:
     - `main.py` creates the FastAPI app and mounts the feature routers.
     - `cli.py` runs `bootstrap-sources`, `ingest`, and `deliver-notifications`.

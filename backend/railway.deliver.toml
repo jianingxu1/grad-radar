@@ -1,7 +1,0 @@
-[build]
-watchPatterns = ["backend/**"]
-
-[deploy]
-startCommand = "python -m app.cli deliver-notifications"
-cronSchedule = "*/5 * * * *"
-restartPolicyType = "NEVER"

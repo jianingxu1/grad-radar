@@ -1,7 +1,0 @@
-[build]
-watchPatterns = ["backend/**"]
-
-[deploy]
-startCommand = "python -m app.cli ingest"
-cronSchedule = "*/15 * * * *"
-restartPolicyType = "NEVER"
