@@ -6,6 +6,7 @@ from app.sources.filters import DEFAULT_FILTER
 from app.sources.seed_boards import (
     LEGACY_DEFAULT_FILTERS,
     PREVIOUS_DEFAULT_FILTER,
+    SEED_BOARDS,
     bootstrap_seed_boards,
 )
 
@@ -14,7 +15,7 @@ def test_seed_boards_are_idempotent_and_do_not_reenable_disabled_sources(
     session_factory: sessionmaker[Session],
 ) -> None:
     with session_factory.begin() as session:
-        assert bootstrap_seed_boards(session) == 90
+        assert bootstrap_seed_boards(session) == len(SEED_BOARDS)
     with session_factory.begin() as session:
         source = session.scalar(select(Source).where(Source.name == "greenhouse:stripe"))
         assert source is not None
@@ -24,7 +25,7 @@ def test_seed_boards_are_idempotent_and_do_not_reenable_disabled_sources(
     with session_factory() as session:
         source = session.get(Source, source_id)
         assert source is not None and source.enabled is False
-        assert session.scalar(select(func.count()).select_from(Source)) == 90
+        assert session.scalar(select(func.count()).select_from(Source)) == len(SEED_BOARDS)
         uber = session.scalar(select(Source).where(Source.name == "oracle:uber"))
         assert uber is not None
         assert uber.platform_config == {
@@ -34,6 +35,30 @@ def test_seed_boards_are_idempotent_and_do_not_reenable_disabled_sources(
         assert all(
             source.filter_config["level_terms"] for source in session.scalars(select(Source))
         )
+
+
+def test_seed_boards_disable_retired_boards_on_existing_databases(
+    session_factory: sessionmaker[Session],
+) -> None:
+    with session_factory.begin() as session:
+        session.add(
+            Source(
+                name="lever:spotify",
+                url="https://jobs.lever.co/spotify",
+                platform="lever",
+                board_name="spotify",
+                company_name="Spotify",
+                filter_config=DEFAULT_FILTER,
+                priority=100,
+                enabled=True,
+            )
+        )
+    with session_factory.begin() as session:
+        bootstrap_seed_boards(session)
+    with session_factory() as session:
+        retired = session.scalar(select(Source).where(Source.name == "lever:spotify"))
+        assert retired is not None
+        assert retired.enabled is False
 
 
 def test_seed_boards_upgrade_only_unchanged_default_filters(
