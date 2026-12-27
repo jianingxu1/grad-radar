@@ -5,7 +5,7 @@ export default defineRailway(() => {
 
   const apiService = service("grad-radar", {
     source: repo,
-    build: { buildEnvironment: "V3", builder: "RAILPACK", watchPatterns: ["backend/**"] },
+    build: { buildEnvironment: "V3", builder: "RAILPACK" },
     start: "uvicorn app.main:app --host 0.0.0.0 --port $PORT",
     healthcheck: "/health",
     healthcheckTimeout: 120,
@@ -15,7 +15,7 @@ export default defineRailway(() => {
 
   const ingestJobSources = service("ingest-job-sources", {
     source: repo,
-    build: { buildEnvironment: "V3", builder: "RAILPACK", watchPatterns: ["backend/**"] },
+    build: { buildEnvironment: "V3", builder: "RAILPACK" },
     start: "python -m app.cli ingest",
     replicas: { "us-west2": 1 },
     deploy: { cronSchedule: "*/15 * * * *", ipv6EgressEnabled: true, restartPolicyType: "NEVER" },
@@ -23,7 +23,7 @@ export default defineRailway(() => {
 
   const telegramNotifications = service("telegram-notifications", {
     source: repo,
-    build: { buildEnvironment: "V3", builder: "RAILPACK", watchPatterns: ["backend/**"] },
+    build: { buildEnvironment: "V3", builder: "RAILPACK" },
     start: "python -m app.cli deliver-notifications",
     replicas: { "us-west2": 1 },
     deploy: { cronSchedule: "*/5 * * * *", ipv6EgressEnabled: true, restartPolicyType: "NEVER" },
