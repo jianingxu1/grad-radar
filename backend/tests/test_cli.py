@@ -106,3 +106,86 @@ def test_delivery_command_requires_token_before_opening_database(
     assert error.value.code == 2
     assert "TELEGRAM_BOT_TOKEN is required" in capsys.readouterr().err
     factory.assert_not_called()
+
+
+def test_notification_delivery_commits_multiple_chunks_in_separate_transactions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    factory = MagicMock()
+    telegram_context = MagicMock()
+    client = MagicMock(return_value=telegram_context)
+
+    def fake_deliver(
+        session: object,
+        telegram: object,
+        now: datetime,
+        *,
+        max_rows: int,
+        stats: cli.DeliveryPassStats,
+    ) -> int:
+        if deliver.call_count == 1:
+            stats.fetched = max_rows
+            stats.delivered = 6
+            return 6
+        stats.fetched = 4
+        stats.delivered = 4
+        return 4
+
+    deliver = MagicMock(side_effect=fake_deliver)
+    monkeypatch.setattr(cli, "TelegramClient", client)
+    monkeypatch.setattr(cli, "deliver_pending", deliver)
+
+    assert cli.run_notification_delivery(factory, "telegram-token", batch_size=10) == 10
+    assert deliver.call_count == 2
+    assert factory.begin.call_count == 2
+    client.assert_called_once_with("telegram-token")
+
+
+@pytest.mark.parametrize("reason", ["aborted", "lock_held"])
+def test_notification_delivery_stops_loop_on_abort_or_lock_contention(
+    monkeypatch: pytest.MonkeyPatch, reason: str
+) -> None:
+    factory = MagicMock()
+    client = MagicMock()
+
+    def fake_deliver(
+        session: object,
+        telegram: object,
+        now: datetime,
+        *,
+        max_rows: int,
+        stats: cli.DeliveryPassStats,
+    ) -> int:
+        if reason == "aborted":
+            stats.fetched = max_rows
+            stats.aborted = True
+        else:
+            stats.lock_acquired = False
+        return 0
+
+    deliver = MagicMock(side_effect=fake_deliver)
+    monkeypatch.setattr(cli, "TelegramClient", client)
+    monkeypatch.setattr(cli, "deliver_pending", deliver)
+
+    assert cli.run_notification_delivery(factory, "telegram-token", batch_size=10) == 0
+    assert deliver.call_count == 1
+    assert factory.begin.call_count == 1
+
+
+def test_requeue_failed_notifications_command_runs_without_telegram_token(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    settings = SimpleNamespace(log_level="INFO", telegram_bot_token=None)
+    engine = MagicMock()
+    factory = cast(sessionmaker[Session], SimpleNamespace(kw={"bind": engine}))
+    requeue = MagicMock(return_value=7)
+    monkeypatch.setattr("sys.argv", ["gradradar", "requeue-failed-notifications"])
+    monkeypatch.setattr(cli, "get_settings", lambda: settings)
+    monkeypatch.setattr(cli, "create_session_factory", lambda _: factory)
+    monkeypatch.setattr(cli, "run_requeue_failed_notifications", requeue)
+
+    cli.main()
+
+    requeue.assert_called_once_with(factory)
+    assert "requeued failed notifications (count=7)" in capsys.readouterr().out
+    engine.dispose.assert_called_once()

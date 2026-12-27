@@ -9,7 +9,12 @@ from app.core.logging import configure_logging
 from app.core.settings import get_settings
 from app.ingestion.boards import ingest_all_boards
 from app.ingestion.github import IngestionSummary, ingest_all
-from app.notifications.service import deliver_pending
+from app.notifications.service import (
+    DEFAULT_DELIVERY_BATCH_ROWS,
+    DeliveryPassStats,
+    deliver_pending,
+    requeue_failed_notifications,
+)
 from app.notifications.telegram import TelegramClient
 from app.sources.registry import bootstrap_sources
 from app.sources.seed_boards import bootstrap_seed_boards
@@ -34,21 +39,55 @@ def run_ingestion(
 
 
 def run_notification_delivery(
-    session_factory: sessionmaker[Session], telegram_bot_token: str
+    session_factory: sessionmaker[Session],
+    telegram_bot_token: str,
+    *,
+    batch_size: int = DEFAULT_DELIVERY_BATCH_ROWS,
 ) -> int:
     logger.info("Delivering pending Telegram notifications")
-    with (
-        session_factory.begin() as session,
-        TelegramClient(telegram_bot_token) as telegram,
-    ):
-        delivered = deliver_pending(session, telegram, datetime.now(UTC))
-    logger.info("Telegram delivery worker finished: %s notifications delivered", delivered)
-    return delivered
+    total_delivered = 0
+    with TelegramClient(telegram_bot_token) as telegram:
+        while True:
+            pass_stats = DeliveryPassStats()
+            with session_factory.begin() as session:
+                delivered = deliver_pending(
+                    session,
+                    telegram,
+                    datetime.now(UTC),
+                    max_rows=batch_size,
+                    stats=pass_stats,
+                )
+            total_delivered += delivered
+            if not pass_stats.lock_acquired or pass_stats.aborted:
+                break
+            if pass_stats.fetched > 0:
+                if pass_stats.fetched < batch_size:
+                    break
+            elif delivered < batch_size:
+                break
+    logger.info("Telegram delivery worker finished: %s notifications delivered", total_delivered)
+    return total_delivered
+
+
+def run_requeue_failed_notifications(session_factory: sessionmaker[Session]) -> int:
+    logger.info("Requeuing failed Telegram notifications for active connections")
+    with session_factory.begin() as session:
+        requeued = requeue_failed_notifications(session, datetime.now(UTC))
+    logger.info("Requeued %s failed Telegram notifications", requeued)
+    return requeued
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=("bootstrap-sources", "ingest", "deliver-notifications"))
+    parser.add_argument(
+        "command",
+        choices=(
+            "bootstrap-sources",
+            "ingest",
+            "deliver-notifications",
+            "requeue-failed-notifications",
+        ),
+    )
     command = parser.parse_args().command
     settings = get_settings()
     configure_logging(settings.log_level)
@@ -64,6 +103,10 @@ def main() -> None:
         if command == "deliver-notifications":
             assert settings.telegram_bot_token is not None
             run_notification_delivery(session_factory, settings.telegram_bot_token)
+            return
+        if command == "requeue-failed-notifications":
+            requeued = run_requeue_failed_notifications(session_factory)
+            print(f"requeued failed notifications (count={requeued})")
             return
         with transaction(session_factory) as session:
             created = bootstrap_sources(session) + bootstrap_seed_boards(session)

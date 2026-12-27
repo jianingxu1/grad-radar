@@ -296,3 +296,57 @@ def test_ingest_all_boards_records_failure_and_continues(
         assert bad is not None and bad.last_sync_status == "failed"
         assert bad.last_sync_error == "bad board response"
         assert good is not None and good.last_sync_status == "success"
+
+
+def test_ingest_all_boards_uses_shared_cycle_at_for_notifications(
+    session_factory: sessionmaker[Session], monkeypatch: Any
+) -> None:
+    from app.sources.providers import BoardJob
+
+    with session_factory.begin() as session:
+        for name in ("greenhouse:first", "greenhouse:second"):
+            session.add(
+                Source(
+                    name=name,
+                    url=f"https://job-boards.greenhouse.io/{name}",
+                    platform="greenhouse",
+                    board_name=name.split(":")[1],
+                    company_name=name.split(":")[1].title(),
+                    filter_config=DEFAULT_FILTER,
+                    initial_sync_completed=True,
+                )
+            )
+
+    def fetch(
+        client: httpx.Client,
+        platform: str,
+        board_name: str,
+        platform_config: dict[str, str] | None = None,
+    ) -> list[BoardJob]:
+        return [
+            BoardJob(
+                posting_id="1",
+                title="Software Engineer, New Grad",
+                location="San Francisco, CA",
+                apply_url=f"https://job-boards.greenhouse.io/{board_name}/jobs/1",
+                description="",
+                department="Engineering",
+                employment_type="Full-time",
+                listed_at=None,
+            )
+        ]
+
+    enqueued_cycles: list[Any] = []
+
+    def record_enqueue(session: Session, ids: list[Any], cycle_at: Any) -> int:
+        enqueued_cycles.append(cycle_at)
+        return len(ids)
+
+    monkeypatch.setattr(board_ingestion, "_fetch_with_retries", fetch)
+    monkeypatch.setattr(board_ingestion, "enqueue_new_jobs", record_enqueue)
+
+    results = dict(board_ingestion.ingest_all_boards(session_factory))
+
+    assert results == {"greenhouse:first": "success", "greenhouse:second": "success"}
+    assert len(enqueued_cycles) == 2
+    assert enqueued_cycles[0] == enqueued_cycles[1]

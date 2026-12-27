@@ -65,6 +65,7 @@ def ingest_all_boards(session_factory: sessionmaker[Session]) -> list[tuple[str,
         ]
 
     logger.info("Starting company board ingestion for %s sources", len(sources))
+    cycle_at = datetime.now(UTC)
     results_by_name: dict[str, str] = {}
     with (
         httpx.Client(timeout=20) as client,
@@ -77,7 +78,9 @@ def ingest_all_boards(session_factory: sessionmaker[Session]) -> list[tuple[str,
                 result = future.result()
             except Exception as error:  # Defensive: workers normally return errors in results.
                 result = BoardFetchResult(source, perf_counter(), error=error)
-            results_by_name[source.name] = _persist_result(session_factory, result)
+            results_by_name[source.name] = _persist_result(
+                session_factory, result, cycle_at=cycle_at
+            )
 
     return [(source.name, results_by_name[source.name]) for source in sources]
 
@@ -128,7 +131,12 @@ def _fetch_and_filter(client: httpx.Client, source: BoardSource) -> BoardFetchRe
         return BoardFetchResult(source, started_at, error=error)
 
 
-def _persist_result(session_factory: sessionmaker[Session], result: BoardFetchResult) -> str:
+def _persist_result(
+    session_factory: sessionmaker[Session],
+    result: BoardFetchResult,
+    *,
+    cycle_at: datetime | None = None,
+) -> str:
     source_name = result.source.name
     try:
         if result.error is not None:
@@ -154,7 +162,7 @@ def _persist_result(session_factory: sessionmaker[Session], result: BoardFetchRe
             )
             notifications_enqueued = 0
             if source.initial_sync_completed:
-                notifications_enqueued = enqueue_new_jobs(session, new_ids, checked_at)
+                notifications_enqueued = enqueue_new_jobs(session, new_ids, cycle_at or checked_at)
             source.initial_sync_completed = True
             source.last_successful_sync_at = checked_at
             source.last_sync_status = "success"

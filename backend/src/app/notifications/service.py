@@ -4,6 +4,9 @@ import hashlib
 import logging
 import re
 import secrets
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from html import escape
 from typing import Literal
@@ -29,8 +32,36 @@ TOKEN_TTL = timedelta(minutes=10)
 # Stable, application-specific bigint shared by every delivery entry point.
 DELIVERY_LOCK_KEY = 0x4752414452414441
 TELEGRAM_MESSAGE_LIMIT = 4096
+DEFAULT_DELIVERY_BATCH_ROWS = 100
+DEFAULT_GLOBAL_PACING_SECONDS = 0.05
+DEFAULT_CHAT_PACING_SECONDS = 1.0
+DEFAULT_RATE_LIMIT_DELAY_SECONDS = 30
+MIN_RATE_LIMIT_DELAY_SECONDS = 5
+MAX_RETRY_DELAY_SECONDS = 3600
+MAX_RETRY_WINDOW = timedelta(hours=72)
+MIN_TRANSIENT_ATTEMPTS = 8
+MAX_TRANSIENT_ATTEMPTS = 78
 _MAX_DISPLAY_FIELD_LENGTH = 512
 _TRACKER_HTML_TAG = re.compile(r"</?(?:a|b|em|i|span|strong)\b", re.IGNORECASE)
+_FALLBACK_LINK_TEXT = "🔗 Apply link unavailable (view on GradRadar)"
+_PERMANENT_BLOCK_PHRASES = (
+    "bot was blocked by the user",
+    "user is deactivated",
+    "bot can't initiate conversation",
+    "bot was kicked",
+)
+
+
+@dataclass
+class DeliveryPassStats:
+    """Outcome summary populated by ``deliver_pending`` for chunked callers."""
+
+    lock_acquired: bool = True
+    fetched: int = 0
+    delivered: int = 0
+    aborted: bool = False
+
+
 StartConsumeResult = Literal[
     "connected",
     "already_connected",
@@ -194,94 +225,287 @@ def enqueue_new_jobs(session: Session, job_ids: list[UUID], cycle_at: datetime) 
     return len(inserted_rows)
 
 
-def deliver_pending(session: Session, telegram: TelegramClient, now: datetime) -> int:
-    """Deliver one pass, holding the exclusive lock until the caller commits/rolls back."""
+def requeue_failed_notifications(session: Session, now: datetime) -> int:
+    """Reset failed outbox rows for active Telegram connections back to pending."""
+    active_connection_ids = select(TelegramConnection.id).where(
+        TelegramConnection.status == "active"
+    )
+    requeued_ids = session.execute(
+        update(NotificationOutbox)
+        .where(
+            NotificationOutbox.status == "failed",
+            NotificationOutbox.telegram_connection_id.in_(active_connection_ids),
+        )
+        .values(
+            status="pending",
+            attempts=0,
+            next_attempt_at=now,
+            locked_at=None,
+            last_error=None,
+        )
+        .returning(NotificationOutbox.id)
+    ).all()
+    count = len(requeued_ids)
+    logger.info("notifications.requeue.completed requeued=%s", count)
+    return count
+
+
+def deliver_pending(
+    session: Session,
+    telegram: TelegramClient,
+    now: datetime,
+    *,
+    max_rows: int | None = DEFAULT_DELIVERY_BATCH_ROWS,
+    sleep: Callable[[float], None] = time.sleep,
+    pacing_delay_seconds: float = DEFAULT_GLOBAL_PACING_SECONDS,
+    same_chat_pacing_delay_seconds: float = DEFAULT_CHAT_PACING_SECONDS,
+    stats: DeliveryPassStats | None = None,
+) -> int:
+    """Deliver one bounded pass, holding the exclusive lock until the caller commits/rolls back."""
     acquired = session.scalar(
         text("SELECT pg_try_advisory_xact_lock(:key)"), {"key": DELIVERY_LOCK_KEY}
     )
     if not acquired:
+        if stats is not None:
+            stats.lock_acquired = False
         logger.info("notifications.delivery.skipped reason=worker_already_running")
         return 0
-    rows = (
-        session.execute(
-            select(NotificationOutbox, TelegramConnection, JobPosting)
-            .join(
-                TelegramConnection,
-                NotificationOutbox.telegram_connection_id == TelegramConnection.id,
+    query = (
+        select(NotificationOutbox, TelegramConnection, JobPosting)
+        .join(
+            TelegramConnection,
+            NotificationOutbox.telegram_connection_id == TelegramConnection.id,
+        )
+        .join(JobPosting, NotificationOutbox.job_posting_id == JobPosting.id)
+        .where(
+            NotificationOutbox.status == "pending",
+            NotificationOutbox.next_attempt_at <= now,
+            TelegramConnection.status == "active",
+        )
+        .order_by(
+            NotificationOutbox.telegram_connection_id,
+            NotificationOutbox.ingestion_cycle_at,
+            NotificationOutbox.id,
+        )
+        .with_for_update(of=NotificationOutbox, skip_locked=True)
+    )
+    if max_rows is not None:
+        query = query.limit(max_rows)
+    rows = session.execute(query).tuples().all()
+    if stats is not None:
+        stats.fetched = len(rows)
+
+    groups: dict[UUID, list[tuple[NotificationOutbox, TelegramConnection, JobPosting]]] = {}
+    for row in rows:
+        groups.setdefault(row[0].telegram_connection_id, []).append(row)
+
+    delivered = 0
+    aborted = False
+    last_chat_id: int | None = None
+
+    def _pace_before_send(chat_id: int) -> None:
+        nonlocal last_chat_id
+        if last_chat_id is not None:
+            delay = (
+                same_chat_pacing_delay_seconds if last_chat_id == chat_id else pacing_delay_seconds
             )
-            .join(JobPosting, NotificationOutbox.job_posting_id == JobPosting.id)
+            if delay > 0:
+                sleep(delay)
+        last_chat_id = chat_id
+
+    def _send_and_record(
+        message: str,
+        connection: TelegramConnection,
+        outbox_rows: list[NotificationOutbox],
+    ) -> TelegramDelivery:
+        _pace_before_send(connection.telegram_chat_id)
+        outcome = telegram.send_message(message, chat_id=str(connection.telegram_chat_id))
+        for outbox in outbox_rows:
+            session.add(
+                NotificationDelivery(
+                    notification_outbox_id=outbox.id,
+                    attempted_at=now,
+                    telegram_message_id=outcome.message_id,
+                    success=outcome.success,
+                    error=outcome.error,
+                )
+            )
+        return outcome
+
+    def _mark_delivered(outbox_rows: list[NotificationOutbox], outcome: TelegramDelivery) -> int:
+        for outbox in outbox_rows:
+            outbox.status, outbox.delivered_at, outbox.locked_at = "delivered", now, None
+        logger.info(
+            "notifications.delivery.succeeded jobs=%s message_id=%s",
+            len(outbox_rows),
+            outcome.message_id,
+        )
+        return len(outbox_rows)
+
+    def _defer_remaining_connection_rows(
+        connection: TelegramConnection,
+        attempted_ids: set[UUID],
+        retry_at: datetime,
+        group_outbox_rows: list[NotificationOutbox],
+    ) -> None:
+        for row in group_outbox_rows:
+            if (
+                row.id not in attempted_ids
+                and row.status == "pending"
+                and row.next_attempt_at <= now
+            ):
+                row.next_attempt_at = retry_at
+                row.locked_at = None
+        session.execute(
+            update(NotificationOutbox)
             .where(
+                NotificationOutbox.telegram_connection_id == connection.id,
                 NotificationOutbox.status == "pending",
                 NotificationOutbox.next_attempt_at <= now,
-                TelegramConnection.status == "active",
+                NotificationOutbox.id.not_in(attempted_ids),
             )
-            .order_by(
-                NotificationOutbox.telegram_connection_id, NotificationOutbox.ingestion_cycle_at
+            .values(next_attempt_at=retry_at, locked_at=None)
+        )
+
+    def _deliver_single_with_fallback(
+        job: JobPosting,
+        outbox: NotificationOutbox,
+        connection: TelegramConnection,
+        group_outbox_rows: list[NotificationOutbox],
+        *,
+        initial_outcome: TelegramDelivery | None = None,
+    ) -> tuple[int, bool, bool]:
+        """Deliver one job, retrying once with plain fallback text on HTTP 400.
+
+        Returns ``(delivered_count, stop_user, abort_pass)``.
+        """
+        if initial_outcome is None:
+            outcome = _send_and_record(_render_message([job]), connection, [outbox])
+            if outcome.success:
+                return _mark_delivered([outbox], outcome), False, False
+        else:
+            outcome = initial_outcome
+
+        if outcome.status_code == 400:
+            logger.warning(
+                "notifications.delivery.fallback job_id=%s error=%s",
+                job.id,
+                outcome.error,
             )
-            .with_for_update(skip_locked=True)
-        )
-        .tuples()
-        .all()
-    )
-    groups: dict[
-        tuple[UUID, datetime], list[tuple[NotificationOutbox, TelegramConnection, JobPosting]]
-    ] = {}
-    for row in rows:
-        groups.setdefault((row[0].telegram_connection_id, row[0].ingestion_cycle_at), []).append(
-            row
-        )
-    delivered = 0
+            fallback_outcome = _send_and_record(_render_fallback_message(job), connection, [outbox])
+            if fallback_outcome.success:
+                return _mark_delivered([outbox], fallback_outcome), False, False
+            outcome = fallback_outcome
+
+        retry_at = _record_failure([outbox], connection, outcome, now)
+        _log_delivery_failure([outbox], connection, outcome)
+        if outcome.status_code == 401:
+            return 0, True, True
+        if outcome.status_code == 400:
+            # Isolated to this single job; keep delivering remaining jobs for this user.
+            return 0, False, False
+        if retry_at is not None and connection.status == "active":
+            _defer_remaining_connection_rows(connection, {outbox.id}, retry_at, group_outbox_rows)
+        return 0, True, False
+
     logger.info(
         "notifications.delivery.started pending=%s batches=%s",
         len(rows),
         sum(len(_message_batches([row[2] for row in group])) for group in groups.values()),
     )
-    for _, group in groups.items():
+    for group in groups.values():
+        if aborted:
+            break
         outbox_rows = [row[0] for row in group]
         connection = group[0][1]
         jobs = [row[2] for row in group]
         outbox_by_job = {outbox.job_posting_id: outbox for outbox in outbox_rows}
         for message, message_jobs in _message_batches(jobs):
             message_outbox_rows = [outbox_by_job[job.id] for job in message_jobs]
-            outcome = telegram.send_message(message, chat_id=str(connection.telegram_chat_id))
-            for outbox in message_outbox_rows:
-                session.add(
-                    NotificationDelivery(
-                        notification_outbox_id=outbox.id,
-                        attempted_at=now,
-                        telegram_message_id=outcome.message_id,
-                        success=outcome.success,
-                        error=outcome.error,
-                    )
-                )
+            outcome = _send_and_record(message, connection, message_outbox_rows)
             if outcome.success:
-                for outbox in message_outbox_rows:
-                    outbox.status, outbox.delivered_at, outbox.locked_at = "delivered", now, None
-                    delivered += 1
-                logger.info(
-                    "notifications.delivery.succeeded jobs=%s message_id=%s",
-                    len(message_outbox_rows),
-                    outcome.message_id,
-                )
+                delivered += _mark_delivered(message_outbox_rows, outcome)
                 continue
-            _record_failure(message_outbox_rows, connection, outcome, now)
-            logger.error(
-                "notifications.delivery.failed jobs=%s error=%s status_code=%s "
-                "retry_after=%s blocked=%s",
-                len(message_outbox_rows),
-                outcome.error,
-                outcome.status_code,
-                outcome.retry_after,
-                connection.status == "blocked",
-            )
+
+            if outcome.status_code == 400:
+                if len(message_jobs) > 1:
+                    logger.warning(
+                        "notifications.delivery.batch_400_isolating jobs=%s error=%s",
+                        len(message_jobs),
+                        outcome.error,
+                    )
+                    stop_user = False
+                    for job in message_jobs:
+                        single_delivered, stop_user, aborted = _deliver_single_with_fallback(
+                            job, outbox_by_job[job.id], connection, outbox_rows
+                        )
+                        delivered += single_delivered
+                        if aborted or stop_user:
+                            break
+                    if aborted or stop_user:
+                        break
+                    continue
+
+                single_delivered, stop_user, aborted = _deliver_single_with_fallback(
+                    message_jobs[0],
+                    message_outbox_rows[0],
+                    connection,
+                    outbox_rows,
+                    initial_outcome=outcome,
+                )
+                delivered += single_delivered
+                if aborted or stop_user:
+                    break
+                continue
+
+            retry_at = _record_failure(message_outbox_rows, connection, outcome, now)
+            _log_delivery_failure(message_outbox_rows, connection, outcome)
+            if outcome.status_code == 401:
+                aborted = True
+                logger.error("notifications.delivery.aborted reason=unauthorized")
+                break
+            if retry_at is not None and connection.status == "active":
+                _defer_remaining_connection_rows(
+                    connection,
+                    {outbox.id for outbox in message_outbox_rows},
+                    retry_at,
+                    outbox_rows,
+                )
             break
+
+    if stats is not None:
+        stats.delivered = delivered
+        stats.aborted = aborted
     logger.info(
-        "notifications.delivery.completed pending=%s delivered=%s failed_or_deferred=%s",
+        "notifications.delivery.completed pending=%s delivered=%s failed_or_deferred=%s aborted=%s",
         len(rows),
         delivered,
         len(rows) - delivered,
+        aborted,
     )
     return delivered
+
+
+def _log_delivery_failure(
+    rows: list[NotificationOutbox],
+    connection: TelegramConnection,
+    outcome: TelegramDelivery,
+) -> None:
+    logger.error(
+        "notifications.delivery.failed jobs=%s error=%s status_code=%s retry_after=%s blocked=%s",
+        len(rows),
+        outcome.error,
+        outcome.status_code,
+        outcome.retry_after,
+        connection.status == "blocked",
+    )
+
+
+def _is_permanently_blocked(outcome: TelegramDelivery) -> bool:
+    if outcome.status_code != 403 or not outcome.error:
+        return False
+    error_lower = outcome.error.lower()
+    return any(phrase in error_lower for phrase in _PERMANENT_BLOCK_PHRASES)
 
 
 def _record_failure(
@@ -289,21 +513,49 @@ def _record_failure(
     connection: TelegramConnection,
     outcome: TelegramDelivery,
     now: datetime,
-) -> None:
-    blocked = outcome.status_code == 403 or (
-        outcome.error
-        and ("blocked" in outcome.error.lower() or "forbidden" in outcome.error.lower())
-    )
-    if blocked:
+) -> datetime | None:
+    if _is_permanently_blocked(outcome):
         connection.status, connection.disabled_at, connection.updated_at = "blocked", now, now
+        for row in rows:
+            row.attempts += 1
+            row.last_error, row.locked_at = outcome.error, None
+            row.status = "failed"
+        return None
+
+    if outcome.status_code == 429:
+        raw_delay = outcome.retry_after
+        delay = (
+            max(raw_delay, MIN_RATE_LIMIT_DELAY_SECONDS)
+            if raw_delay is not None and raw_delay > 0
+            else DEFAULT_RATE_LIMIT_DELAY_SECONDS
+        )
+        retry_at = now + timedelta(seconds=delay)
+        for row in rows:
+            row.last_error, row.locked_at = outcome.error, None
+            row.next_attempt_at = retry_at
+        return retry_at
+
+    retry_at: datetime | None = None
     for row in rows:
         row.attempts += 1
         row.last_error, row.locked_at = outcome.error, None
-        if blocked or row.attempts >= 8:
+        exhausted_window = (
+            row.attempts >= MIN_TRANSIENT_ATTEMPTS
+            and now - row.ingestion_cycle_at >= MAX_RETRY_WINDOW
+        )
+        if row.attempts >= MAX_TRANSIENT_ATTEMPTS or exhausted_window:
             row.status = "failed"
         else:
-            delay = outcome.retry_after or min(2**row.attempts * 60, 3600)
-            row.next_attempt_at = now + timedelta(seconds=delay)
+            delay = (
+                outcome.retry_after
+                if outcome.retry_after is not None and outcome.retry_after > 0
+                else min(60 * (2 ** min(row.attempts, 6)), MAX_RETRY_DELAY_SECONDS)
+            )
+            row_retry_at = now + timedelta(seconds=delay)
+            row.next_attempt_at = row_retry_at
+            if retry_at is None or row_retry_at > retry_at:
+                retry_at = row_retry_at
+    return retry_at
 
 
 def _message_batches(jobs: list[JobPosting]) -> list[tuple[str, list[JobPosting]]]:
@@ -321,12 +573,22 @@ def _message_batches(jobs: list[JobPosting]) -> list[tuple[str, list[JobPosting]
     return [(_render_message(batch), batch) for batch in batches]
 
 
-def _render_message(jobs: list[JobPosting]) -> str:
-    count = len(jobs)
+def _message_header(count: int) -> str:
     noun = "job" if count == 1 else "jobs"
-    return f"🔔 {count} new {noun} found\n\n" + "\n\n──────────────\n\n".join(
+    return f"🔔 {count} new {noun} found\n\n"
+
+
+def _render_message(jobs: list[JobPosting]) -> str:
+    return _message_header(len(jobs)) + "\n\n──────────────\n\n".join(
         _job_line(job) for job in jobs
     )
+
+
+def _render_fallback_message(job: JobPosting) -> str:
+    company = _escape_html(job.company_name, _MAX_DISPLAY_FIELD_LENGTH)
+    title = _escape_html(job.title, _MAX_DISPLAY_FIELD_LENGTH)
+    location = _escape_html(job.location, _MAX_DISPLAY_FIELD_LENGTH)
+    return f"{_message_header(1)}{company}\n💼 {title}\n📍 {location}\n{_FALLBACK_LINK_TEXT}"
 
 
 def _job_line(job: JobPosting) -> str:
@@ -334,11 +596,15 @@ def _job_line(job: JobPosting) -> str:
     title = _escape_html(job.title, _MAX_DISPLAY_FIELD_LENGTH)
     location = _escape_html(job.location, _MAX_DISPLAY_FIELD_LENGTH)
     prefix = f"<b>{company}</b>\n💼 {title}\n📍 {location}\n"
-    apply_url = _escape_html(
-        job.apply_url,
-        TELEGRAM_MESSAGE_LIMIT - len(prefix) - len('<a href="">Apply</a>'),
-        quote=True,
+    apply_url = escape(job.apply_url.strip(), quote=True)
+    url_budget = (
+        TELEGRAM_MESSAGE_LIMIT
+        - len(_message_header(1))
+        - len(prefix)
+        - len('🔗 <a href="">Apply</a>')
     )
+    if not apply_url or len(apply_url) > url_budget:
+        return f"{prefix}{_FALLBACK_LINK_TEXT}"
     return f'{prefix}🔗 <a href="{apply_url}">Apply</a>'
 
 
