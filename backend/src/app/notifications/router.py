@@ -12,12 +12,18 @@ from app.core.auth import get_current_user
 from app.core.database import make_get_session
 from app.core.db_models import TelegramConnection
 from app.core.settings import get_settings
-from app.notifications.schemas import NotificationSettingsResponse, TelegramLinkResponse
+from app.notifications.schemas import (
+    NotificationSettingsResponse,
+    TelegramLinkResponse,
+    UpdateNotificationSettingsRequest,
+)
 from app.notifications.service import (
     connection_state,
     consume_start,
     create_link_intent,
     disable_connection,
+    get_subscribed_categories,
+    set_subscribed_categories,
 )
 from app.notifications.telegram import TelegramClient
 
@@ -33,8 +39,37 @@ def create_router(session_factory: sessionmaker[Session] | None = None) -> APIRo
         user_id: Annotated[str, Depends(get_current_user)],
         session: Annotated[Session, Depends(get_session)],
     ) -> NotificationSettingsResponse:
-        state, expires_at = connection_state(session, UUID(user_id), datetime.now(UTC))
-        return NotificationSettingsResponse(status=state, expires_at=expires_at)
+        uid = UUID(user_id)
+        state, expires_at = connection_state(session, uid, datetime.now(UTC))
+        subscribed_categories = get_subscribed_categories(session, uid)
+        return NotificationSettingsResponse(
+            status=state,
+            expires_at=expires_at,
+            subscribed_categories=subscribed_categories,
+        )
+
+    @router.patch("/v1/me/notification-settings", response_model=NotificationSettingsResponse)
+    def update_notification_settings(
+        payload: UpdateNotificationSettingsRequest,
+        user_id: Annotated[str, Depends(get_current_user)],
+        session: Annotated[Session, Depends(get_session)],
+    ) -> NotificationSettingsResponse:
+        uid = UUID(user_id)
+        now = datetime.now(UTC)
+        with session.begin():
+            subscribed_categories = set_subscribed_categories(
+                session, uid, payload.subscribed_categories, now
+            )
+            state, expires_at = connection_state(session, uid, now)
+        logger.info(
+            "api.notification_settings.updated categories=%s",
+            ",".join(category.value for category in subscribed_categories),
+        )
+        return NotificationSettingsResponse(
+            status=state,
+            expires_at=expires_at,
+            subscribed_categories=subscribed_categories,
+        )
 
     @router.post("/v1/me/telegram/link", response_model=TelegramLinkResponse)
     def create_telegram_link(

@@ -23,6 +23,12 @@ from app.core.db_models import (
     NotificationOutbox,
     TelegramConnection,
     TelegramLinkIntent,
+    UserNotificationPreference,
+)
+from app.jobs.categories import (
+    DEFAULT_NOTIFICATION_CATEGORIES,
+    JobCategory,
+    normalize_categories,
 )
 from app.notifications.telegram import TelegramClient, TelegramDelivery
 
@@ -180,14 +186,58 @@ def consume_start(
     return "connected"
 
 
+def get_subscribed_categories(session: Session, user_id: UUID) -> list[JobCategory]:
+    preference = session.scalar(
+        select(UserNotificationPreference).where(UserNotificationPreference.user_id == user_id)
+    )
+    if preference is None or not preference.subscribed_categories:
+        return list(DEFAULT_NOTIFICATION_CATEGORIES)
+    return [JobCategory(value) for value in normalize_categories(preference.subscribed_categories)]
+
+
+def set_subscribed_categories(
+    session: Session,
+    user_id: UUID,
+    categories: list[JobCategory],
+    now: datetime,
+) -> list[JobCategory]:
+    normalized = normalize_categories(categories)
+    if not normalized:
+        raise ValueError("at least one category is required")
+    stmt = insert(UserNotificationPreference).values(
+        user_id=user_id,
+        subscribed_categories=normalized,
+        created_at=now,
+        updated_at=now,
+    )
+    session.execute(
+        stmt.on_conflict_do_update(
+            index_elements=[UserNotificationPreference.user_id],
+            set_={
+                "subscribed_categories": stmt.excluded.subscribed_categories,
+                "updated_at": stmt.excluded.updated_at,
+            },
+        )
+    )
+    return [JobCategory(value) for value in normalized]
+
+
 def enqueue_new_jobs(session: Session, job_ids: list[UUID], cycle_at: datetime) -> int:
     if not job_ids:
         return 0
     jobs = session.execute(
-        select(JobPosting.id, JobPosting.first_seen_at).where(JobPosting.id.in_(job_ids))
+        select(JobPosting.id, JobPosting.first_seen_at, JobPosting.categories).where(
+            JobPosting.id.in_(job_ids)
+        )
     ).all()
-    connections = session.scalars(
-        select(TelegramConnection).where(TelegramConnection.status == "active")
+    default_categories = [category.value for category in DEFAULT_NOTIFICATION_CATEGORIES]
+    connection_rows = session.execute(
+        select(TelegramConnection, UserNotificationPreference.subscribed_categories)
+        .outerjoin(
+            UserNotificationPreference,
+            UserNotificationPreference.user_id == TelegramConnection.user_id,
+        )
+        .where(TelegramConnection.status == "active")
     ).all()
     rows = [
         {
@@ -198,9 +248,11 @@ def enqueue_new_jobs(session: Session, job_ids: list[UUID], cycle_at: datetime) 
             "attempts": 0,
             "next_attempt_at": cycle_at,
         }
-        for job_id, first_seen_at in jobs
-        for connection in connections
-        if connection.activated_at is not None and connection.activated_at <= first_seen_at
+        for job_id, first_seen_at, job_categories in jobs
+        for connection, subscribed_categories in connection_rows
+        if connection.activated_at is not None
+        and connection.activated_at <= first_seen_at
+        and bool(set(job_categories or []) & set(subscribed_categories or default_categories))
     ]
     if not rows:
         logger.info("notifications.enqueue.completed new_jobs=%s enqueued=0", len(job_ids))
@@ -219,7 +271,7 @@ def enqueue_new_jobs(session: Session, job_ids: list[UUID], cycle_at: datetime) 
     logger.info(
         "notifications.enqueue.completed new_jobs=%s active_connections=%s enqueued=%s",
         len(job_ids),
-        len(connections),
+        len(connection_rows),
         len(inserted_rows),
     )
     return len(inserted_rows)

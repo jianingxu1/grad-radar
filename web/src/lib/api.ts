@@ -99,6 +99,7 @@ export async function fetchSources(signal?: AbortSignal): Promise<SourceDetail[]
 export type NotificationSettings = {
   status: "not_connected" | "pending" | "connected" | "disabled";
   expires_at: string | null;
+  subscribed_categories?: JobCategory[];
 };
 
 async function authenticatedFetch(path: string, init?: RequestInit): Promise<Response> {
@@ -160,6 +161,18 @@ export async function fetchNotificationSettings(
 ): Promise<NotificationSettings> {
   const response = await authenticatedFetch("/v1/me/notification-settings", { signal });
   if (!response.ok) throw new Error("Notification settings could not be loaded.");
+  return response.json() as Promise<NotificationSettings>;
+}
+
+export async function updateNotificationSettings(
+  subscribedCategories: JobCategory[],
+): Promise<NotificationSettings> {
+  const response = await authenticatedFetch("/v1/me/notification-settings", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ subscribed_categories: subscribedCategories }),
+  });
+  if (!response.ok) throw new Error("Notification preferences could not be saved.");
   return response.json() as Promise<NotificationSettings>;
 }
 

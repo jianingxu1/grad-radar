@@ -93,6 +93,17 @@ class TelegramConnection(Base):
     updated_at: Mapped[datetime]
 
 
+class UserNotificationPreference(Base):
+    __tablename__ = "user_notification_preferences"
+
+    user_id: Mapped[UUID] = mapped_column(primary_key=True)
+    subscribed_categories: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), default=lambda: ["software_engineering"]
+    )
+    created_at: Mapped[datetime]
+    updated_at: Mapped[datetime]
+
+
 class NotificationOutbox(Base):
     __tablename__ = "notification_outbox"
 

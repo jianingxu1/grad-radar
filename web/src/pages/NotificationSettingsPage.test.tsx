@@ -144,4 +144,86 @@ describe("NotificationSettingsPage", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+
+  it("lets signed-in users edit categories before connecting with explicit Save and Cancel", async () => {
+    supabaseMock.auth.getSession.mockResolvedValue({
+      data: {
+        session: { user: signedInUser, access_token: "token" },
+      },
+      error: null,
+    });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          status: "not_connected",
+          expires_at: null,
+          subscribed_categories: ["software_engineering"],
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          status: "not_connected",
+          expires_at: null,
+          subscribed_categories: ["software_engineering", "data_engineering", "ml_ai"],
+        }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<NotificationSettingsPage user={signedInUser} />);
+
+    await screen.findByRole("button", { name: "Connect Telegram" });
+    const categorySection = screen.getByRole("region", { name: "Alert categories" });
+    const sweCheckbox = within(categorySection).getByRole("checkbox", {
+      name: /Software Engineering/,
+    });
+    const deCheckbox = within(categorySection).getByRole("checkbox", { name: /Data Engineering/ });
+    const mlCheckbox = within(categorySection).getByRole("checkbox", { name: /ML \/ AI/ });
+    const saveButton = within(categorySection).getByRole("button", { name: "Save" });
+    const cancelButton = within(categorySection).getByRole("button", { name: "Cancel" });
+
+    expect(sweCheckbox).toBeChecked();
+    expect(deCheckbox).not.toBeChecked();
+    expect(saveButton).toBeDisabled();
+    expect(cancelButton).toBeDisabled();
+
+    // Toggling does not call API until Save is clicked
+    fireEvent.click(deCheckbox);
+    expect(deCheckbox).toBeChecked();
+    expect(saveButton).toBeEnabled();
+    expect(cancelButton).toBeEnabled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Cancel reverts draft without calling API
+    fireEvent.click(cancelButton);
+    expect(deCheckbox).not.toBeChecked();
+    expect(saveButton).toBeDisabled();
+    expect(cancelButton).toBeDisabled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Unchecking all blocks Save with guidance
+    fireEvent.click(sweCheckbox);
+    expect(saveButton).toBeDisabled();
+    expect(within(categorySection).getByText(/Select at least 1 category/)).toBeVisible();
+
+    // Select SWE + DE + ML/AI and Save
+    fireEvent.click(sweCheckbox);
+    fireEvent.click(deCheckbox);
+    fireEvent.click(mlCheckbox);
+    fireEvent.click(saveButton);
+
+    expect(await within(categorySection).findByText(/Preferences saved · 3 categories/)).toBeVisible();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1]?.[0]).toContain("/v1/me/notification-settings");
+    expect(fetchMock.mock.calls[1]?.[1]).toMatchObject({
+      method: "PATCH",
+      body: JSON.stringify({
+        subscribed_categories: ["software_engineering", "data_engineering", "ml_ai"],
+      }),
+    });
+    expect(saveButton).toBeDisabled();
+    expect(cancelButton).toBeDisabled();
+  });
 });

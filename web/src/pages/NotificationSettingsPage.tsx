@@ -4,11 +4,22 @@ import {
   createTelegramLink,
   disconnectTelegram,
   fetchNotificationSettings,
+  updateNotificationSettings,
+  type JobCategory,
   type NotificationSettings,
 } from "../lib/api";
+import { JOB_CATEGORIES } from "../lib/categories";
 import { GoogleIcon } from "../components/SiteHeader";
 import { formatDate } from "../lib/format";
 import { supabase } from "../lib/supabase";
+
+const DEFAULT_SUBSCRIBED_CATEGORIES: JobCategory[] = ["software_engineering"];
+
+function sameCategorySet(a: JobCategory[], b: JobCategory[]): boolean {
+  if (a.length !== b.length) return false;
+  const setB = new Set(b);
+  return a.every((item) => setB.has(item));
+}
 
 export function NotificationSettingsPage({
   user,
@@ -24,10 +35,23 @@ export function NotificationSettingsPage({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const load = async (): Promise<NotificationSettings | null> => {
+  const [draftCategories, setDraftCategories] = useState<JobCategory[]>(
+    DEFAULT_SUBSCRIBED_CATEGORIES,
+  );
+  const [savingPreferences, setSavingPreferences] = useState(false);
+  const [preferencesError, setPreferencesError] = useState<string | null>(null);
+  const [preferencesSavedNotice, setPreferencesSavedNotice] = useState(false);
+
+  const savedCategories = settings?.subscribed_categories ?? DEFAULT_SUBSCRIBED_CATEGORIES;
+  const isDirty = !sameCategorySet(draftCategories, savedCategories);
+
+  const load = async (preserveDraft = false): Promise<NotificationSettings | null> => {
     try {
       const next = await fetchNotificationSettings();
       setSettings(next);
+      if (!preserveDraft) {
+        setDraftCategories(next.subscribed_categories ?? DEFAULT_SUBSCRIBED_CATEGORIES);
+      }
       setError(null);
       return next;
     } catch (reason: unknown) {
@@ -42,12 +66,12 @@ export function NotificationSettingsPage({
 
   useEffect(() => {
     if (!user) return;
-    void Promise.resolve().then(load);
+    void Promise.resolve().then(() => load(false));
   }, [user]);
 
   useEffect(() => {
     if (!user || settings?.status !== "pending") return;
-    const timer = window.setInterval(() => void load(), 2500);
+    const timer = window.setInterval(() => void load(true), 2500);
     return () => window.clearInterval(timer);
   }, [settings?.status, user]);
 
@@ -56,7 +80,7 @@ export function NotificationSettingsPage({
     try {
       const link = await createTelegramLink();
       window.open(link.deep_link, "_blank", "noopener,noreferrer");
-      await load();
+      await load(true);
     } catch (reason: unknown) {
       setError(
         reason instanceof Error ? reason.message : "Telegram could not be connected right now.",
@@ -70,13 +94,47 @@ export function NotificationSettingsPage({
     setBusy(true);
     try {
       await disconnectTelegram();
-      await load();
+      await load(true);
     } catch (reason: unknown) {
       setError(
         reason instanceof Error ? reason.message : "Telegram could not be disconnected right now.",
       );
     } finally {
       setBusy(false);
+    }
+  }
+
+  function toggleDraftCategory(category: JobCategory): void {
+    setPreferencesError(null);
+    setPreferencesSavedNotice(false);
+    setDraftCategories((current) =>
+      current.includes(category)
+        ? current.filter((item) => item !== category)
+        : [...current, category],
+    );
+  }
+
+  function cancelPreferences(): void {
+    setDraftCategories(savedCategories);
+    setPreferencesError(null);
+    setPreferencesSavedNotice(false);
+  }
+
+  async function savePreferences(): Promise<void> {
+    if (draftCategories.length === 0) return;
+    setSavingPreferences(true);
+    setPreferencesError(null);
+    try {
+      const updated = await updateNotificationSettings(draftCategories);
+      setSettings(updated);
+      setDraftCategories(updated.subscribed_categories ?? draftCategories);
+      setPreferencesSavedNotice(true);
+    } catch (reason: unknown) {
+      setPreferencesError(
+        reason instanceof Error ? reason.message : "Notification preferences could not be saved.",
+      );
+    } finally {
+      setSavingPreferences(false);
     }
   }
 
@@ -136,7 +194,7 @@ export function NotificationSettingsPage({
               <button
                 onClick={() => {
                   setSettingsLoaded(false);
-                  void load();
+                  void load(false);
                 }}
                 type="button"
               >
@@ -151,6 +209,101 @@ export function NotificationSettingsPage({
               />
             )}
           </section>
+
+          {settings && (
+            <section
+              className="mt-6 rounded-xl border border-zinc-800 bg-[#111114] p-6"
+              aria-labelledby="alert-categories-heading"
+            >
+              <h2 className="text-base font-semibold text-zinc-100" id="alert-categories-heading">
+                Alert categories
+              </h2>
+              <p className="mt-1 text-xs leading-relaxed text-zinc-400 sm:text-sm">
+                Choose which job types trigger Telegram alerts. You can configure this before
+                connecting Telegram.
+              </p>
+
+              {preferencesError && (
+                <p
+                  className="mt-4 rounded-lg border border-red-500/30 bg-red-950/30 px-3.5 py-2.5 text-sm text-red-300"
+                  role="alert"
+                >
+                  {preferencesError}
+                </p>
+              )}
+
+              <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
+                {JOB_CATEGORIES.map((category) => {
+                  const checked = draftCategories.includes(category.value);
+                  return (
+                    <label
+                      key={category.value}
+                      className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 transition ${
+                        checked
+                          ? "border-violet-500/50 bg-violet-500/10"
+                          : "border-zinc-800 bg-zinc-900/40 hover:border-zinc-700"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        className="mt-0.5 shrink-0"
+                        checked={checked}
+                        disabled={savingPreferences}
+                        onChange={() => toggleDraftCategory(category.value)}
+                      />
+                      <span className="min-w-0">
+                        <span className="block text-sm font-medium text-zinc-100">
+                          {category.label}
+                        </span>
+                        <span className="mt-0.5 block text-[11px] leading-snug text-zinc-400">
+                          {category.hint}
+                        </span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800 pt-4">
+                <p
+                  className={`text-xs ${
+                    draftCategories.length === 0
+                      ? "font-medium text-red-300"
+                      : isDirty
+                        ? "font-medium text-amber-300"
+                        : preferencesSavedNotice
+                          ? "font-medium text-emerald-400"
+                          : "text-zinc-400"
+                  }`}
+                >
+                  {draftCategories.length === 0
+                    ? "Select at least 1 category (or use Stop notifications)."
+                    : isDirty
+                      ? `Unsaved changes · ${draftCategories.length} ${draftCategories.length === 1 ? "category" : "categories"} selected`
+                      : preferencesSavedNotice
+                        ? `Preferences saved · ${savedCategories.length} ${savedCategories.length === 1 ? "category" : "categories"}`
+                        : `Saved · ${savedCategories.length} ${savedCategories.length === 1 ? "category" : "categories"} selected`}
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    className="button-secondary"
+                    disabled={!isDirty || savingPreferences}
+                    onClick={cancelPreferences}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!isDirty || draftCategories.length === 0 || savingPreferences}
+                    onClick={() => void savePreferences()}
+                  >
+                    {savingPreferences ? "Saving…" : "Save"}
+                  </button>
+                </div>
+              </div>
+            </section>
+          )}
 
           <section
             className="mt-6 rounded-xl border border-zinc-800/80 bg-[#111114]/50 p-6"
@@ -196,7 +349,7 @@ function NotificationState({
         </div>
         <p className="text-sm leading-relaxed text-zinc-300">
           Telegram alerts are on. You’ll receive a message whenever GradRadar detects a new job
-          posting, so you can apply early.
+          posting matching your alert categories, so you can apply early.
         </p>
         <button
           className="mt-4 bg-red-600 text-white hover:bg-red-700"

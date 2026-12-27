@@ -1,16 +1,22 @@
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
+from fastapi.testclient import TestClient
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.core.auth import get_current_user
 from app.core.db_models import JobPosting, NotificationOutbox, TelegramConnection
+from app.jobs.categories import JobCategory
+from app.main import create_app
 from app.notifications.service import (
     connection_state,
     consume_start,
     create_link_intent,
     disable_connection,
     enqueue_new_jobs,
+    get_subscribed_categories,
+    set_subscribed_categories,
 )
 
 
@@ -99,6 +105,7 @@ def test_enqueue_gates_on_first_seen_at_regardless_of_listed_at(
             location="USA",
             listed_at=now,
             first_seen_at=now,
+            categories=["software_engineering"],
         )
         new_job = JobPosting(
             application_key="new",
@@ -108,6 +115,7 @@ def test_enqueue_gates_on_first_seen_at_regardless_of_listed_at(
             location="USA",
             listed_at=now + timedelta(minutes=2),
             first_seen_at=now + timedelta(minutes=2),
+            categories=["software_engineering"],
         )
         oracle_midnight_listing = JobPosting(
             application_key="oracle-midnight-listing",
@@ -117,6 +125,7 @@ def test_enqueue_gates_on_first_seen_at_regardless_of_listed_at(
             location="USA",
             listed_at=datetime(2026, 6, 15, 0, 0, tzinfo=UTC),
             first_seen_at=now + timedelta(minutes=2),
+            categories=["software_engineering"],
         )
         github_backdated_listing = JobPosting(
             application_key="github-backdated-listing",
@@ -126,6 +135,7 @@ def test_enqueue_gates_on_first_seen_at_regardless_of_listed_at(
             location="USA",
             listed_at=activated_at - timedelta(days=1),
             first_seen_at=now + timedelta(minutes=2),
+            categories=["software_engineering"],
         )
         no_listed_date = JobPosting(
             application_key="no-listed-date",
@@ -135,6 +145,7 @@ def test_enqueue_gates_on_first_seen_at_regardless_of_listed_at(
             location="USA",
             listed_at=None,
             first_seen_at=now + timedelta(minutes=2),
+            categories=["software_engineering"],
         )
         equal_first_seen = JobPosting(
             application_key="equal-first-seen",
@@ -144,6 +155,7 @@ def test_enqueue_gates_on_first_seen_at_regardless_of_listed_at(
             location="USA",
             listed_at=now,
             first_seen_at=activated_at,
+            categories=["software_engineering"],
         )
         session.add_all(
             [
@@ -252,3 +264,144 @@ def test_connection_state_stays_connected_for_active_connection_even_with_link_i
         later = now + timedelta(minutes=1)
         create_link_intent(session, user_id, later)
         assert connection_state(session, user_id, later) == ("connected", None)
+
+
+def test_enqueue_filters_by_user_subscribed_categories_and_defaults_to_swe(
+    session_factory: sessionmaker[Session],
+) -> None:
+    now = datetime(2026, 6, 15, 14, 0, tzinfo=UTC)
+    seen_at = now + timedelta(minutes=2)
+    with session_factory.begin() as session:
+        default_swe_user = _create_auth_user(session)
+        de_ml_user = _create_auth_user(session)
+
+        # Configure DE + ML preferences BEFORE connecting Telegram
+        assert set_subscribed_categories(
+            session,
+            de_ml_user,
+            [JobCategory.ML_AI, JobCategory.DATA_ENGINEERING],
+            now,
+        ) == [JobCategory.DATA_ENGINEERING, JobCategory.ML_AI]
+
+        swe_conn = TelegramConnection(
+            user_id=default_swe_user,
+            telegram_user_id=101,
+            telegram_chat_id=201,
+            status="active",
+            created_at=now,
+            activated_at=now,
+            disabled_at=None,
+            updated_at=now,
+        )
+        de_ml_conn = TelegramConnection(
+            user_id=de_ml_user,
+            telegram_user_id=102,
+            telegram_chat_id=202,
+            status="active",
+            created_at=now,
+            activated_at=now,
+            disabled_at=None,
+            updated_at=now,
+        )
+        swe_job = JobPosting(
+            application_key="https://jobs.example.com/swe",
+            company_name="Stripe",
+            title="Software Engineer New Grad",
+            apply_url="https://jobs.example.com/swe",
+            location="USA",
+            listed_at=seen_at,
+            first_seen_at=seen_at,
+            categories=["software_engineering"],
+        )
+        de_job = JobPosting(
+            application_key="https://jobs.example.com/de",
+            company_name="Snowflake",
+            title="Junior Data Engineer",
+            apply_url="https://jobs.example.com/de",
+            location="USA",
+            listed_at=seen_at,
+            first_seen_at=seen_at,
+            categories=["data_engineering"],
+        )
+        hybrid_job = JobPosting(
+            application_key="https://jobs.example.com/hybrid",
+            company_name="Databricks",
+            title="IT Data Engineer 1 - AI/LLM",
+            apply_url="https://jobs.example.com/hybrid",
+            location="USA",
+            listed_at=seen_at,
+            first_seen_at=seen_at,
+            categories=["data_engineering", "ml_ai"],
+        )
+        other_job = JobPosting(
+            application_key="https://jobs.example.com/other",
+            company_name="Starbucks",
+            title="barista - Store# 27891",
+            apply_url="https://jobs.example.com/other",
+            location="USA",
+            listed_at=seen_at,
+            first_seen_at=seen_at,
+            categories=["other"],
+        )
+        session.add_all([swe_conn, de_ml_conn, swe_job, de_job, hybrid_job, other_job])
+        session.flush()
+
+        enqueued = enqueue_new_jobs(
+            session,
+            [swe_job.id, de_job.id, hybrid_job.id, other_job.id],
+            seen_at,
+        )
+        # default_swe_user gets swe_job (1); de_ml_user gets de_job + hybrid_job once (2)
+        assert enqueued == 3
+
+    with session_factory() as session:
+        outbox = session.scalars(select(NotificationOutbox)).all()
+        by_conn: dict[UUID, set[UUID]] = {}
+        for row in outbox:
+            by_conn.setdefault(row.telegram_connection_id, set()).add(row.job_posting_id)
+        assert by_conn[swe_conn.id] == {swe_job.id}
+        assert by_conn[de_ml_conn.id] == {de_job.id, hybrid_job.id}
+
+
+def test_notification_settings_api_reads_and_updates_categories_before_connecting(
+    session_factory: sessionmaker[Session],
+) -> None:
+    with session_factory.begin() as session:
+        user_id = _create_auth_user(session)
+
+    app = create_app(session_factory)
+    app.dependency_overrides[get_current_user] = lambda: str(user_id)
+    client = TestClient(app)
+
+    initial = client.get("/v1/me/notification-settings")
+    assert initial.status_code == 200
+    assert initial.json() == {
+        "status": "not_connected",
+        "expires_at": None,
+        "subscribed_categories": ["software_engineering"],
+    }
+
+    empty_reject = client.patch("/v1/me/notification-settings", json={"subscribed_categories": []})
+    assert empty_reject.status_code == 422
+
+    invalid_reject = client.patch(
+        "/v1/me/notification-settings", json={"subscribed_categories": ["unknown"]}
+    )
+    assert invalid_reject.status_code == 422
+
+    updated = client.patch(
+        "/v1/me/notification-settings",
+        json={"subscribed_categories": ["ml_ai", "data_engineering", "ml_ai"]},
+    )
+    assert updated.status_code == 200
+    assert updated.json() == {
+        "status": "not_connected",
+        "expires_at": None,
+        "subscribed_categories": ["data_engineering", "ml_ai"],
+    }
+
+    with session_factory() as session:
+        assert get_subscribed_categories(session, user_id) == [
+            JobCategory.DATA_ENGINEERING,
+            JobCategory.ML_AI,
+        ]
