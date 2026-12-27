@@ -358,9 +358,10 @@ def test_chunked_delivery_commits_incrementally_and_defers_failed_user_without_s
                     )
                 )
 
-        delivered = cli.run_notification_delivery(factory, "token", batch_size=2)
+        health = cli.run_notification_delivery(factory, "token", batch_size=2)
 
-        assert delivered == 1
+        assert health.delivered == 1
+        assert health.is_systemic_failure is False
         assert created_clients[0].calls == ["3001", "3002"]
         with factory() as session:
             a_rows = [session.get(NotificationOutbox, oid) for oid in outbox_ids[:3]]

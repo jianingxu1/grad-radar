@@ -9,6 +9,11 @@ from app.core.logging import configure_logging
 from app.core.settings import get_settings
 from app.ingestion.boards import ingest_all_boards
 from app.ingestion.github import IngestionSummary, ingest_all
+from app.notifications.health import (
+    DeliveryRunHealth,
+    inspect_delivery_run,
+    log_delivery_health,
+)
 from app.notifications.service import (
     DEFAULT_DELIVERY_BATCH_ROWS,
     DeliveryPassStats,
@@ -34,6 +39,13 @@ def run_ingestion(
     logger.info("Running company board ingestion")
     board_results = ingest_all_boards(session_factory)
     summaries.extend(IngestionSummary(source=name, status=status) for name, status in board_results)
+    failed_sources = [summary.source for summary in summaries if summary.status == "failed"]
+    if failed_sources:
+        logger.warning(
+            "Ingestion worker completed with %s failed sources: %s",
+            len(failed_sources),
+            ", ".join(failed_sources),
+        )
     logger.info("Ingestion worker finished: %s sources processed", len(summaries))
     return summaries
 
@@ -43,9 +55,11 @@ def run_notification_delivery(
     telegram_bot_token: str,
     *,
     batch_size: int = DEFAULT_DELIVERY_BATCH_ROWS,
-) -> int:
+) -> DeliveryRunHealth:
     logger.info("Delivering pending Telegram notifications")
+    started_at = datetime.now(UTC)
     total_delivered = 0
+    lock_acquired = False
     with TelegramClient(telegram_bot_token) as telegram:
         while True:
             pass_stats = DeliveryPassStats()
@@ -58,6 +72,8 @@ def run_notification_delivery(
                     stats=pass_stats,
                 )
             total_delivered += delivered
+            if pass_stats.lock_acquired:
+                lock_acquired = True
             if not pass_stats.lock_acquired or pass_stats.aborted:
                 break
             if pass_stats.fetched > 0:
@@ -65,8 +81,20 @@ def run_notification_delivery(
                     break
             elif delivered < batch_size:
                 break
-    logger.info("Telegram delivery worker finished: %s notifications delivered", total_delivered)
-    return total_delivered
+        auth_error = getattr(telegram, "had_auth_error", False) is True
+
+    if not lock_acquired:
+        health = DeliveryRunHealth(delivered=0)
+    else:
+        with session_factory.begin() as session:
+            health = inspect_delivery_run(
+                session,
+                started_at,
+                delivered=total_delivered,
+                auth_error=auth_error,
+            )
+    log_delivery_health(health)
+    return health
 
 
 def run_requeue_failed_notifications(session_factory: sessionmaker[Session]) -> int:
@@ -102,7 +130,9 @@ def main() -> None:
             return
         if command == "deliver-notifications":
             assert settings.telegram_bot_token is not None
-            run_notification_delivery(session_factory, settings.telegram_bot_token)
+            health = run_notification_delivery(session_factory, settings.telegram_bot_token)
+            if health.is_systemic_failure:
+                raise SystemExit(1)
             return
         if command == "requeue-failed-notifications":
             requeued = run_requeue_failed_notifications(session_factory)

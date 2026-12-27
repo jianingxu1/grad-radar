@@ -2,8 +2,11 @@
 
 import logging
 from dataclasses import dataclass
+from urllib.parse import quote
 
 import httpx
+
+logger = logging.getLogger(__name__)
 
 
 def _exclude_telegram_requests(record: logging.LogRecord) -> bool:
@@ -43,6 +46,16 @@ class TelegramClient:
         self._default_chat_id = default_chat_id
         self._client = client or httpx.Client(timeout=10)
         self._owns_client = client is None
+        self.had_auth_error = False
+
+    def _redact(self, message: str) -> str:
+        if not self._bot_token:
+            return message
+        redacted = message.replace(self._bot_token, "[redacted]")
+        encoded_token = quote(self._bot_token, safe="")
+        if encoded_token != self._bot_token:
+            redacted = redacted.replace(encoded_token, "[redacted]")
+        return redacted
 
     def close(self) -> None:
         if self._owns_client:
@@ -79,16 +92,38 @@ class TelegramClient:
                     "link_preview_options": {"is_disabled": True},
                 },
             )
-        except httpx.HTTPError:
-            return TelegramDelivery(False, error="Telegram request failed")
+        except httpx.HTTPError as exc:
+            detail = self._redact(str(exc)).strip()
+            error = (
+                f"Telegram request failed ({type(exc).__name__}: {detail})"
+                if detail
+                else f"Telegram request failed ({type(exc).__name__})"
+            )
+            logger.warning("telegram.send_message.failed error=%s", error)
+            return TelegramDelivery(False, error=error)
+
+        if response.status_code == 401:
+            self.had_auth_error = True
 
         try:
             payload = response.json()
         except ValueError:
-            return TelegramDelivery(False, error=f"Telegram returned HTTP {response.status_code}")
+            error = f"Telegram returned HTTP {response.status_code}"
+            logger.warning(
+                "telegram.send_message.failed status_code=%s error=%s",
+                response.status_code,
+                error,
+            )
+            return TelegramDelivery(False, error=error, status_code=response.status_code)
 
         if not isinstance(payload, dict):
-            return TelegramDelivery(False, error="Telegram returned an invalid response")
+            error = "Telegram returned an invalid response"
+            logger.warning(
+                "telegram.send_message.failed status_code=%s error=%s",
+                response.status_code,
+                error,
+            )
+            return TelegramDelivery(False, error=error, status_code=response.status_code)
 
         if response.is_success and payload.get("ok") is True:
             result = payload.get("result", {})
@@ -101,14 +136,28 @@ class TelegramClient:
         if isinstance(description, str):
             parameters = payload.get("parameters")
             retry_after = parameters.get("retry_after") if isinstance(parameters, dict) else None
+            error = self._redact(description)
+            resolved_retry_after = retry_after if type(retry_after) is int else None
+            logger.warning(
+                "telegram.send_message.failed status_code=%s retry_after=%s error=%s",
+                response.status_code,
+                resolved_retry_after,
+                error,
+            )
             return TelegramDelivery(
                 False,
-                error=description.replace(self._bot_token, "[redacted]"),
-                retry_after=retry_after if type(retry_after) is int else None,
+                error=error,
+                retry_after=resolved_retry_after,
                 status_code=response.status_code,
             )
+        error = f"Telegram returned HTTP {response.status_code}"
+        logger.warning(
+            "telegram.send_message.failed status_code=%s error=%s",
+            response.status_code,
+            error,
+        )
         return TelegramDelivery(
             False,
-            error=f"Telegram returned HTTP {response.status_code}",
+            error=error,
             status_code=response.status_code,
         )
