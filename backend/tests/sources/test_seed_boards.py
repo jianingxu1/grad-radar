@@ -4,25 +4,29 @@ from pathlib import Path
 
 from app.sources.filters import DEFAULT_FILTER, matches_board_filter
 from app.sources.providers import parse_ashby, parse_greenhouse, parse_lever
-from app.sources.seed_boards import SEED_BOARDS
+from app.sources.seed_boards import RETIRED_SEED_BOARDS, SEED_BOARDS
 
 FIXTURES = Path(__file__).parents[1] / "fixtures"
 
 
 def test_seed_boards_are_distinct_and_cover_all_five_platforms() -> None:
-    assert len(SEED_BOARDS) == len({board.name for board in SEED_BOARDS}) == 90
+    names = {board.name for board in SEED_BOARDS}
+    assert len(SEED_BOARDS) == len(names) == 285
+    assert names.isdisjoint(RETIRED_SEED_BOARDS)
     assert Counter(board.platform for board in SEED_BOARDS) == {
-        "greenhouse": 43,
-        "ashby": 39,
-        "lever": 4,
-        "oracle": 1,
-        "smartrecruiters": 3,
+        "greenhouse": 135,
+        "ashby": 103,
+        "lever": 25,
+        "oracle": 8,
+        "smartrecruiters": 14,
     }
-    assert {
-        (board.board_name, board.company_name)
-        for board in SEED_BOARDS
-        if board.platform == "smartrecruiters"
-    } == {("LinkedIn3", "LinkedIn"), ("ServiceNow", "ServiceNow"), ("Wise", "Wise")}
+    assert {("LinkedIn3", "LinkedIn"), ("ServiceNow", "ServiceNow"), ("Wise", "Wise")}.issubset(
+        {
+            (board.board_name, board.company_name)
+            for board in SEED_BOARDS
+            if board.platform == "smartrecruiters"
+        }
+    )
 
 
 def test_saved_public_board_responses_have_expected_shapes() -> None:
