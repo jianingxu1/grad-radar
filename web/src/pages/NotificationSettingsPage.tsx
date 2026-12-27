@@ -176,10 +176,7 @@ export function NotificationSettingsPage({
     }
   }
 
-  function formatSummary(
-    categories: JobCategory[],
-    sources: GitHubSourceName[] | null,
-  ): string {
+  function formatSummary(categories: JobCategory[], sources: GitHubSourceName[] | null): string {
     const catPart = `${categories.length} ${categories.length === 1 ? "category" : "categories"}`;
     const srcPart =
       sources === null
@@ -443,11 +440,7 @@ export function NotificationSettingsPage({
                   >
                     Cancel
                   </button>
-                  <button
-                    type="button"
-                    disabled={!canSave}
-                    onClick={() => void savePreferences()}
-                  >
+                  <button type="button" disabled={!canSave} onClick={() => void savePreferences()}>
                     {savingPreferences ? "Saving…" : "Save"}
                   </button>
                 </div>

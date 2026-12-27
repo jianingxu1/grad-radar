@@ -66,7 +66,6 @@ export function categoryLabel(category: string): string {
 
 export function categoryBadgeClass(category: string): string {
   return (
-    CATEGORY_BY_VALUE.get(category)?.badgeClass ??
-    "border-zinc-700 bg-zinc-800/70 text-zinc-400"
+    CATEGORY_BY_VALUE.get(category)?.badgeClass ?? "border-zinc-700 bg-zinc-800/70 text-zinc-400"
   );
 }
