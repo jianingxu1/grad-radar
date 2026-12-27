@@ -30,23 +30,33 @@ _CATEGORY_PATTERNS: tuple[tuple[JobCategory, re.Pattern[str]], ...] = (
         re.compile(
             r"\b(?:"
             r"software\s+(?:dev(?:elopment|eloper)?\s+)?eng(?:ineer(?:ing)?)?"
-            r"|software\s+developer"
-            r"|software\s+integration\s+engineer"
+            r"|software(?:\s+applications?)?\s+developer"
+            r"|software\s+(?:applications?|integration|controls?)\s+engineer"
+            r"|software/developer\s+engineer"
+            r"|engineer(?:\s+(?:i|ii|iii|1|2|new\s+grad(?:uate)?))?\s*[-–—,]?\s*(?:security\s+)?software"
             r"|flight\s+software"
             r"|sw\s+developer"
             r"|sde|swe"
+            r"|founding\s+engineer"
+            r"|quant(?:itative)?\s+(?:software\s+)?developer"
             r"|back[\s-]?end|front[\s-]?end|full[\s-]?stack"
             r"|(?:mobile|ios|android|cloud)\s+(?:engineer|developer)"
+            r"|cloud\s+(?:network|operations)\s+engineer"
+            r"|cloud\s+platform\s+engineering"
+            r"|cloud\s+networking\s*&\s*infrastructure\s+developer"
+            r"|network\s+development\s+engineer"
+            r"|security\s+operations\s+engineer"
             r"|web\s+developer"
-            r"|(?:platform|systems?|infrastructure|security|production|product|compiler|solutions?)\s+engineer"
+            r"|(?:platform|systems?|systems?\s+integration|infrastructure|security|production|product|compiler|solutions?)\s+engineer"
             r"|site\s+reliability|sre|devops"
             r"|embedded|firmware"
             r"|forward[\s-]?deployed"
             r"|developer\s+technology|devtech"
-            r"|application\s+developer"
-            r"|(?:junior|jr\.?|entry[\s-]?level|associate)\s+(?:(?:python|java|c\+\+|go|rust|typescript|javascript)\s+)?developer"
+            r"|(?:applications?|platform|control\s+systems)\s+developer"
+            r"|(?:python|java|c\s+or\s+c\+\+|c\+\+|golang|go|rust|ruby|dotnet|react|angular|node\.?js|typescript|javascript)\s+developer"
+            r"|(?:junior|jr\.?|entry[\s-]?level|associate)\s+developer"
             r"|programmer"
-            r")\b",
+            r")\b|\.net\s+developer\b",
             re.IGNORECASE,
         ),
     ),
@@ -71,16 +81,19 @@ _CATEGORY_PATTERNS: tuple[tuple[JobCategory, re.Pattern[str]], ...] = (
         re.compile(
             r"\b(?:"
             r"machine\s+learning"
+            r"|artificial\s+intelligence\s+engineer"
             r"|ml\s+engineer|ml\b"
-            r"|ai\s+(?:engineer|developer|research|platform)"
-            r"|applied\s+ai|agentic\s+ai|generative\s+ai"
+            r"|ai\s+(?:engineer|developer|research(?:er)?|platform)"
+            r"|ai\s+(?:frameworks|operations|solutions)\s+(?:engineer|developer)"
+            r"|applied\s+(?:ai|research)|agentic\s+ai|generative\s+ai"
             r"|ai/ml|ml/ai"
             r"|deep\s+learning|computer\s+vision|nlp|llm|large\s+language\s+model"
             r"|ml\s*ops"
             r"|(?:applied|research)\s+scientist"
             r"|(?:applied\s+)?research\s+engineer"
+            r"|quantitative\s+(?:\w+\s+)?research(?:er)?"
             r"|(?:algorithm|autonomy)\s+engineer"
-            r")\b",
+            r")\b|&\s*ai\b",
             re.IGNORECASE,
         ),
     ),
@@ -89,9 +102,9 @@ _CATEGORY_PATTERNS: tuple[tuple[JobCategory, re.Pattern[str]], ...] = (
         re.compile(
             r"\b(?:"
             r"data\s+scientist"
+            r"|data\s+sciences"
             r"|data\s+science\s+(?:new\s+grad|graduate|early\s+career|entry[\s-]?level|associate|intern|fellow|program)"
             r"|decision\s+scien(?:tist|ce)"
-            r"|quantitative\s+research(?:er)?"
             r"|statistician"
             r")\b",
             re.IGNORECASE,
