@@ -22,8 +22,8 @@ from app.notifications.service import (
     consume_start,
     create_link_intent,
     disable_connection,
-    get_subscribed_categories,
-    set_subscribed_categories,
+    get_notification_preferences,
+    set_notification_preferences,
 )
 from app.notifications.telegram import TelegramClient
 
@@ -41,11 +41,12 @@ def create_router(session_factory: sessionmaker[Session] | None = None) -> APIRo
     ) -> NotificationSettingsResponse:
         uid = UUID(user_id)
         state, expires_at = connection_state(session, uid, datetime.now(UTC))
-        subscribed_categories = get_subscribed_categories(session, uid)
+        subscribed_categories, subscribed_sources = get_notification_preferences(session, uid)
         return NotificationSettingsResponse(
             status=state,
             expires_at=expires_at,
             subscribed_categories=subscribed_categories,
+            subscribed_sources=subscribed_sources,
         )
 
     @router.patch("/v1/me/notification-settings", response_model=NotificationSettingsResponse)
@@ -57,18 +58,26 @@ def create_router(session_factory: sessionmaker[Session] | None = None) -> APIRo
         uid = UUID(user_id)
         now = datetime.now(UTC)
         with session.begin():
-            subscribed_categories = set_subscribed_categories(
-                session, uid, payload.subscribed_categories, now
+            if "subscribed_sources" in payload.model_fields_set:
+                next_sources = payload.subscribed_sources
+            else:
+                _, next_sources = get_notification_preferences(session, uid)
+            subscribed_categories, subscribed_sources = set_notification_preferences(
+                session, uid, payload.subscribed_categories, next_sources, now
             )
             state, expires_at = connection_state(session, uid, now)
         logger.info(
-            "api.notification_settings.updated categories=%s",
+            "api.notification_settings.updated categories=%s sources=%s",
             ",".join(category.value for category in subscribed_categories),
+            "all"
+            if subscribed_sources is None
+            else ",".join(source.value for source in subscribed_sources),
         )
         return NotificationSettingsResponse(
             status=state,
             expires_at=expires_at,
             subscribed_categories=subscribed_categories,
+            subscribed_sources=subscribed_sources,
         )
 
     @router.post("/v1/me/telegram/link", response_model=TelegramLinkResponse)

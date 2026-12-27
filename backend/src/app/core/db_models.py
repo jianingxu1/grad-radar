@@ -100,6 +100,7 @@ class UserNotificationPreference(Base):
     subscribed_categories: Mapped[list[str]] = mapped_column(
         ARRAY(Text), default=lambda: ["software_engineering"]
     )
+    subscribed_sources: Mapped[list[str] | None] = mapped_column(ARRAY(Text), default=None)
     created_at: Mapped[datetime]
     updated_at: Mapped[datetime]
 

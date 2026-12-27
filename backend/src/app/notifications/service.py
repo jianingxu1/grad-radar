@@ -19,8 +19,10 @@ from sqlalchemy.orm import Session
 
 from app.core.db_models import (
     JobPosting,
+    JobPostingSource,
     NotificationDelivery,
     NotificationOutbox,
+    Source,
     TelegramConnection,
     TelegramLinkIntent,
     UserNotificationPreference,
@@ -31,6 +33,7 @@ from app.jobs.categories import (
     normalize_categories,
 )
 from app.notifications.telegram import TelegramClient, TelegramDelivery
+from app.sources.registry import SOURCES, SourceName
 
 logger = logging.getLogger(__name__)
 
@@ -186,27 +189,62 @@ def consume_start(
     return "connected"
 
 
-def get_subscribed_categories(session: Session, user_id: UUID) -> list[JobCategory]:
+_CANONICAL_GITHUB_SOURCES: tuple[SourceName, ...] = tuple(source.name for source in SOURCES)
+
+
+def normalize_subscribed_sources(
+    sources: list[SourceName] | list[str] | None,
+) -> list[str] | None:
+    if sources is None:
+        return None
+    selected = {str(source) for source in sources}
+    return [source.value for source in _CANONICAL_GITHUB_SOURCES if source.value in selected]
+
+
+def get_notification_preferences(
+    session: Session, user_id: UUID
+) -> tuple[list[JobCategory], list[SourceName] | None]:
     preference = session.scalar(
         select(UserNotificationPreference).where(UserNotificationPreference.user_id == user_id)
     )
-    if preference is None or not preference.subscribed_categories:
-        return list(DEFAULT_NOTIFICATION_CATEGORIES)
-    return [JobCategory(value) for value in normalize_categories(preference.subscribed_categories)]
+    if preference is None:
+        return list(DEFAULT_NOTIFICATION_CATEGORIES), None
+    categories = (
+        [JobCategory(value) for value in normalize_categories(preference.subscribed_categories)]
+        if preference.subscribed_categories
+        else list(DEFAULT_NOTIFICATION_CATEGORIES)
+    )
+    normalized_sources = normalize_subscribed_sources(preference.subscribed_sources)
+    sources = (
+        [SourceName(value) for value in normalized_sources]
+        if normalized_sources is not None
+        else None
+    )
+    return categories, sources
 
 
-def set_subscribed_categories(
+def get_subscribed_categories(session: Session, user_id: UUID) -> list[JobCategory]:
+    categories, _ = get_notification_preferences(session, user_id)
+    return categories
+
+
+def set_notification_preferences(
     session: Session,
     user_id: UUID,
     categories: list[JobCategory],
+    sources: list[SourceName] | None,
     now: datetime,
-) -> list[JobCategory]:
-    normalized = normalize_categories(categories)
-    if not normalized:
+) -> tuple[list[JobCategory], list[SourceName] | None]:
+    normalized_categories = normalize_categories(categories)
+    if not normalized_categories:
         raise ValueError("at least one category is required")
+    normalized_sources = normalize_subscribed_sources(sources)
+    if sources is not None and not normalized_sources:
+        raise ValueError("at least one source is required when filtering by source")
     stmt = insert(UserNotificationPreference).values(
         user_id=user_id,
-        subscribed_categories=normalized,
+        subscribed_categories=normalized_categories,
+        subscribed_sources=normalized_sources,
         created_at=now,
         updated_at=now,
     )
@@ -215,14 +253,39 @@ def set_subscribed_categories(
             index_elements=[UserNotificationPreference.user_id],
             set_={
                 "subscribed_categories": stmt.excluded.subscribed_categories,
+                "subscribed_sources": stmt.excluded.subscribed_sources,
                 "updated_at": stmt.excluded.updated_at,
             },
         )
     )
-    return [JobCategory(value) for value in normalized]
+    return (
+        [JobCategory(value) for value in normalized_categories],
+        [SourceName(value) for value in normalized_sources]
+        if normalized_sources is not None
+        else None,
+    )
 
 
-def enqueue_new_jobs(session: Session, job_ids: list[UUID], cycle_at: datetime) -> int:
+def set_subscribed_categories(
+    session: Session,
+    user_id: UUID,
+    categories: list[JobCategory],
+    now: datetime,
+) -> list[JobCategory]:
+    _, existing_sources = get_notification_preferences(session, user_id)
+    updated_categories, _ = set_notification_preferences(
+        session, user_id, categories, existing_sources, now
+    )
+    return updated_categories
+
+
+def enqueue_new_jobs(
+    session: Session,
+    job_ids: list[UUID],
+    cycle_at: datetime,
+    *,
+    source_name: str | None = None,
+) -> int:
     if not job_ids:
         return 0
     jobs = session.execute(
@@ -230,9 +293,29 @@ def enqueue_new_jobs(session: Session, job_ids: list[UUID], cycle_at: datetime) 
             JobPosting.id.in_(job_ids)
         )
     ).all()
+    sources_by_job: dict[UUID, set[str]] = {}
+    if source_name is not None:
+        sources_by_job = {job_id: {source_name} for job_id, _, _ in jobs}
+    else:
+        source_links = session.execute(
+            select(JobPostingSource.job_posting_id, Source.name)
+            .join(Source, JobPostingSource.source_id == Source.id)
+            .where(
+                JobPostingSource.job_posting_id.in_(job_ids),
+                JobPostingSource.active,
+                Source.enabled,
+            )
+        ).all()
+        for job_id, linked_source_name in source_links:
+            sources_by_job.setdefault(job_id, set()).add(linked_source_name)
+
     default_categories = [category.value for category in DEFAULT_NOTIFICATION_CATEGORIES]
     connection_rows = session.execute(
-        select(TelegramConnection, UserNotificationPreference.subscribed_categories)
+        select(
+            TelegramConnection,
+            UserNotificationPreference.subscribed_categories,
+            UserNotificationPreference.subscribed_sources,
+        )
         .outerjoin(
             UserNotificationPreference,
             UserNotificationPreference.user_id == TelegramConnection.user_id,
@@ -249,10 +332,14 @@ def enqueue_new_jobs(session: Session, job_ids: list[UUID], cycle_at: datetime) 
             "next_attempt_at": cycle_at,
         }
         for job_id, first_seen_at, job_categories in jobs
-        for connection, subscribed_categories in connection_rows
+        for connection, subscribed_categories, subscribed_sources in connection_rows
         if connection.activated_at is not None
         and connection.activated_at <= first_seen_at
         and bool(set(job_categories or []) & set(subscribed_categories or default_categories))
+        and (
+            subscribed_sources is None
+            or bool(sources_by_job.get(job_id, set()) & set(subscribed_sources))
+        )
     ]
     if not rows:
         logger.info("notifications.enqueue.completed new_jobs=%s enqueued=0", len(job_ids))

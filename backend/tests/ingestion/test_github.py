@@ -29,6 +29,7 @@ def test_enqueue_failure_occurs_before_source_transaction_commits(
     session = Mock()
     session.query.return_value.filter_by.return_value.one.return_value = source
     session.scalar.return_value = None
+    session.scalars.return_value = []
     events: list[str] = []
 
     @contextmanager
@@ -47,7 +48,13 @@ def test_enqueue_failure_occurs_before_source_transaction_commits(
     monkeypatch.setattr(ingestion, "bootstrap_sources", lambda _session: None)
     monkeypatch.setattr(ingestion, "persist_postings_with_new_ids", lambda *_args: ([], [new_id]))
 
-    def fail_enqueue(_session: Any, _job_ids: list[UUID], _at: datetime) -> int:
+    def fail_enqueue(
+        _session: Any,
+        _job_ids: list[UUID],
+        _at: datetime,
+        *,
+        source_name: str | None = None,
+    ) -> int:
         events.append("enqueue")
         raise RuntimeError("outbox unavailable")
 

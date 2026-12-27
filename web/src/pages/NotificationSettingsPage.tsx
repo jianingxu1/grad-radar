@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import {
+  GITHUB_NOTIFICATION_SOURCES,
   createTelegramLink,
   disconnectTelegram,
   fetchNotificationSettings,
   updateNotificationSettings,
+  type GitHubSourceName,
   type JobCategory,
   type NotificationSettings,
 } from "../lib/api";
@@ -15,10 +17,16 @@ import { supabase } from "../lib/supabase";
 
 const DEFAULT_SUBSCRIBED_CATEGORIES: JobCategory[] = ["software_engineering"];
 
-function sameCategorySet(a: JobCategory[], b: JobCategory[]): boolean {
+function sameStringSet<T extends string>(a: T[], b: T[]): boolean {
   if (a.length !== b.length) return false;
   const setB = new Set(b);
   return a.every((item) => setB.has(item));
+}
+
+function sameSources(a: GitHubSourceName[] | null, b: GitHubSourceName[] | null): boolean {
+  if (a === null && b === null) return true;
+  if (a === null || b === null) return false;
+  return sameStringSet(a, b);
 }
 
 export function NotificationSettingsPage({
@@ -38,12 +46,18 @@ export function NotificationSettingsPage({
   const [draftCategories, setDraftCategories] = useState<JobCategory[]>(
     DEFAULT_SUBSCRIBED_CATEGORIES,
   );
+  const [draftSources, setDraftSources] = useState<GitHubSourceName[] | null>(null);
   const [savingPreferences, setSavingPreferences] = useState(false);
   const [preferencesError, setPreferencesError] = useState<string | null>(null);
   const [preferencesSavedNotice, setPreferencesSavedNotice] = useState(false);
 
   const savedCategories = settings?.subscribed_categories ?? DEFAULT_SUBSCRIBED_CATEGORIES;
-  const isDirty = !sameCategorySet(draftCategories, savedCategories);
+  const savedSources = settings?.subscribed_sources ?? null;
+  const isDirty =
+    !sameStringSet(draftCategories, savedCategories) || !sameSources(draftSources, savedSources);
+  const hasInvalidCategories = draftCategories.length === 0;
+  const hasInvalidSources = draftSources !== null && draftSources.length === 0;
+  const canSave = isDirty && !hasInvalidCategories && !hasInvalidSources && !savingPreferences;
 
   const load = async (preserveDraft = false): Promise<NotificationSettings | null> => {
     try {
@@ -51,6 +65,7 @@ export function NotificationSettingsPage({
       setSettings(next);
       if (!preserveDraft) {
         setDraftCategories(next.subscribed_categories ?? DEFAULT_SUBSCRIBED_CATEGORIES);
+        setDraftSources(next.subscribed_sources ?? null);
       }
       setError(null);
       return next;
@@ -114,20 +129,43 @@ export function NotificationSettingsPage({
     );
   }
 
+  function selectAllSources(): void {
+    setPreferencesError(null);
+    setPreferencesSavedNotice(false);
+    setDraftSources(null);
+  }
+
+  function selectSpecificSources(): void {
+    setPreferencesError(null);
+    setPreferencesSavedNotice(false);
+    setDraftSources((current) => current ?? []);
+  }
+
+  function toggleDraftSource(source: GitHubSourceName): void {
+    setPreferencesError(null);
+    setPreferencesSavedNotice(false);
+    setDraftSources((current) => {
+      const list = current ?? [];
+      return list.includes(source) ? list.filter((item) => item !== source) : [...list, source];
+    });
+  }
+
   function cancelPreferences(): void {
     setDraftCategories(savedCategories);
+    setDraftSources(savedSources);
     setPreferencesError(null);
     setPreferencesSavedNotice(false);
   }
 
   async function savePreferences(): Promise<void> {
-    if (draftCategories.length === 0) return;
+    if (hasInvalidCategories || hasInvalidSources) return;
     setSavingPreferences(true);
     setPreferencesError(null);
     try {
-      const updated = await updateNotificationSettings(draftCategories);
+      const updated = await updateNotificationSettings(draftCategories, draftSources);
       setSettings(updated);
       setDraftCategories(updated.subscribed_categories ?? draftCategories);
+      setDraftSources(updated.subscribed_sources ?? null);
       setPreferencesSavedNotice(true);
     } catch (reason: unknown) {
       setPreferencesError(
@@ -136,6 +174,18 @@ export function NotificationSettingsPage({
     } finally {
       setSavingPreferences(false);
     }
+  }
+
+  function formatSummary(
+    categories: JobCategory[],
+    sources: GitHubSourceName[] | null,
+  ): string {
+    const catPart = `${categories.length} ${categories.length === 1 ? "category" : "categories"}`;
+    const srcPart =
+      sources === null
+        ? "all sources"
+        : `${sources.length} GitHub ${sources.length === 1 ? "source" : "sources"}`;
+    return `${catPart} · ${srcPart}`;
   }
 
   return (
@@ -264,10 +314,108 @@ export function NotificationSettingsPage({
                 })}
               </div>
 
+              <div className="mt-6 border-t border-zinc-800 pt-5">
+                <h3 className="text-base font-semibold text-zinc-100" id="alert-sources-heading">
+                  Alert sources
+                </h3>
+                <p className="mt-1 text-xs leading-relaxed text-zinc-400 sm:text-sm">
+                  Receive alerts from all sources (including company job boards) or pick specific
+                  GitHub repositories.
+                </p>
+
+                <div
+                  className="mt-3.5 grid gap-2.5 sm:grid-cols-2"
+                  role="radiogroup"
+                  aria-labelledby="alert-sources-heading"
+                >
+                  <label
+                    className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 transition ${
+                      draftSources === null
+                        ? "border-violet-500/50 bg-violet-500/10"
+                        : "border-zinc-800 bg-zinc-900/40 hover:border-zinc-700"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="alert-source-mode"
+                      className="mt-0.5 size-4 shrink-0 accent-violet-400"
+                      checked={draftSources === null}
+                      disabled={savingPreferences}
+                      onChange={selectAllSources}
+                    />
+                    <span className="min-w-0">
+                      <span className="block text-sm font-medium text-zinc-100">All sources</span>
+                      <span className="mt-0.5 block text-[11px] leading-snug text-zinc-400">
+                        All GitHub trackers and company job boards
+                      </span>
+                    </span>
+                  </label>
+
+                  <label
+                    className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 transition ${
+                      draftSources !== null
+                        ? "border-violet-500/50 bg-violet-500/10"
+                        : "border-zinc-800 bg-zinc-900/40 hover:border-zinc-700"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="alert-source-mode"
+                      className="mt-0.5 size-4 shrink-0 accent-violet-400"
+                      checked={draftSources !== null}
+                      disabled={savingPreferences}
+                      onChange={selectSpecificSources}
+                    />
+                    <span className="min-w-0">
+                      <span className="block text-sm font-medium text-zinc-100">
+                        Specific GitHub sources
+                      </span>
+                      <span className="mt-0.5 block text-[11px] leading-snug text-zinc-400">
+                        Pick one or more GitHub repositories below
+                      </span>
+                    </span>
+                  </label>
+                </div>
+
+                {draftSources !== null && (
+                  <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                    {GITHUB_NOTIFICATION_SOURCES.map((source) => {
+                      const checked = draftSources.includes(source.value);
+                      return (
+                        <label
+                          key={source.value}
+                          className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 transition ${
+                            checked
+                              ? "border-violet-500/50 bg-violet-500/10"
+                              : "border-zinc-800 bg-zinc-900/40 hover:border-zinc-700"
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            className="mt-0.5 shrink-0"
+                            checked={checked}
+                            disabled={savingPreferences}
+                            onChange={() => toggleDraftSource(source.value)}
+                          />
+                          <span className="min-w-0">
+                            <span className="block text-sm font-medium text-zinc-100">
+                              {source.label}
+                            </span>
+                            <span className="mt-0.5 block text-[11px] leading-snug text-zinc-400">
+                              {source.hint}
+                            </span>
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
               <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800 pt-4">
                 <p
                   className={`text-xs ${
-                    draftCategories.length === 0
+                    hasInvalidCategories || hasInvalidSources
                       ? "font-medium text-red-300"
                       : isDirty
                         ? "font-medium text-amber-300"
@@ -276,13 +424,15 @@ export function NotificationSettingsPage({
                           : "text-zinc-400"
                   }`}
                 >
-                  {draftCategories.length === 0
+                  {hasInvalidCategories
                     ? "Select at least 1 category (or use Stop notifications)."
-                    : isDirty
-                      ? `Unsaved changes · ${draftCategories.length} ${draftCategories.length === 1 ? "category" : "categories"} selected`
-                      : preferencesSavedNotice
-                        ? `Preferences saved · ${savedCategories.length} ${savedCategories.length === 1 ? "category" : "categories"}`
-                        : `Saved · ${savedCategories.length} ${savedCategories.length === 1 ? "category" : "categories"} selected`}
+                    : hasInvalidSources
+                      ? "Select at least 1 GitHub source (or choose All sources)."
+                      : isDirty
+                        ? `Unsaved changes · ${formatSummary(draftCategories, draftSources)}`
+                        : preferencesSavedNotice
+                          ? `Preferences saved · ${formatSummary(savedCategories, savedSources)}`
+                          : `Saved · ${formatSummary(savedCategories, savedSources)}`}
                 </p>
                 <div className="flex items-center gap-2">
                   <button
@@ -295,7 +445,7 @@ export function NotificationSettingsPage({
                   </button>
                   <button
                     type="button"
-                    disabled={!isDirty || draftCategories.length === 0 || savingPreferences}
+                    disabled={!canSave}
                     onClick={() => void savePreferences()}
                   >
                     {savingPreferences ? "Saving…" : "Save"}
@@ -349,7 +499,7 @@ function NotificationState({
         </div>
         <p className="text-sm leading-relaxed text-zinc-300">
           Telegram alerts are on. You’ll receive a message whenever GradRadar detects a new job
-          posting matching your alert categories, so you can apply early.
+          posting matching your alert categories and sources, so you can apply early.
         </p>
         <button
           className="mt-4 bg-red-600 text-white hover:bg-red-700"

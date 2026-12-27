@@ -16,7 +16,7 @@ from tenacity import (
     wait_random_exponential,
 )
 
-from app.core.db_models import JobPostingSource, Source
+from app.core.db_models import JobPosting, JobPostingSource, Source
 from app.jobs.repository import persist_postings_with_new_ids
 from app.notifications.service import enqueue_new_jobs
 from app.sources.providers.github_markdown import ParseResult, get_parser
@@ -147,8 +147,31 @@ def ingest_source(
                 len(parsed.postings),
                 definition.name,
             )
-            _, new_job_ids = persist_postings_with_new_ids(session, parsed.postings, checked_at)
-            notifications_enqueued = enqueue_new_jobs(session, new_job_ids, cycle_at)
+            incoming_keys = {posting.application_key for posting in parsed.postings}
+            known_for_source = (
+                set(
+                    session.scalars(
+                        select(JobPosting.application_key)
+                        .join(JobPostingSource, JobPostingSource.job_posting_id == JobPosting.id)
+                        .where(
+                            JobPostingSource.source_id == source.id,
+                            JobPosting.application_key.in_(incoming_keys),
+                        )
+                    )
+                )
+                if incoming_keys
+                else set()
+            )
+            stored_jobs, new_job_ids = persist_postings_with_new_ids(
+                session, parsed.postings, checked_at
+            )
+            newly_linked_ids = list(
+                {job.id for job in stored_jobs if job.application_key not in known_for_source}
+                | set(new_job_ids)
+            )
+            notifications_enqueued = enqueue_new_jobs(
+                session, newly_linked_ids, cycle_at, source_name=str(definition.name)
+            )
             source.last_processed_revision_sha = sha
             source.last_successful_sync_at = checked_at
             source.last_sync_status = "success"

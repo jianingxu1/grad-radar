@@ -117,7 +117,7 @@ def test_board_first_sync_alerts_only_later_jobs_and_reconciles_closures(
     monkeypatch.setattr(
         board_ingestion,
         "enqueue_new_jobs",
-        lambda session, ids, now: alerts.append(ids),
+        lambda session, ids, now, **_kwargs: alerts.append(ids),
     )
     with httpx.Client() as client:
         assert _sync(session_factory, client) == "success"
@@ -338,7 +338,13 @@ def test_ingest_all_boards_uses_shared_cycle_at_for_notifications(
 
     enqueued_cycles: list[Any] = []
 
-    def record_enqueue(session: Session, ids: list[Any], cycle_at: Any) -> int:
+    def record_enqueue(
+        session: Session,
+        ids: list[Any],
+        cycle_at: Any,
+        *,
+        source_name: str | None = None,
+    ) -> int:
         enqueued_cycles.append(cycle_at)
         return len(ids)
 

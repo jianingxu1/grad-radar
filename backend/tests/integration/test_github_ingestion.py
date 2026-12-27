@@ -203,12 +203,18 @@ def test_enqueue_failure_rolls_back_jobs_and_sha_for_retry(
     real_enqueue = github_ingestion.enqueue_new_jobs
     attempts = 0
 
-    def fail_once(session: Session, job_ids: list[UUID], at: datetime) -> int:
+    def fail_once(
+        session: Session,
+        job_ids: list[UUID],
+        at: datetime,
+        *,
+        source_name: str | None = None,
+    ) -> int:
         nonlocal attempts
         attempts += 1
         if attempts == 1:
             raise RuntimeError("outbox unavailable")
-        return real_enqueue(session, job_ids, at)
+        return real_enqueue(session, job_ids, at, source_name=source_name)
 
     monkeypatch.setattr(github_ingestion, "enqueue_new_jobs", fail_once)
     with respx.mock:

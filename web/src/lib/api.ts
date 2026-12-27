@@ -96,10 +96,40 @@ export async function fetchSources(signal?: AbortSignal): Promise<SourceDetail[]
   return response.json() as Promise<SourceDetail[]>;
 }
 
+export type GitHubSourceName = "simplify" | "simplify_ai" | "speedyapply" | "speedyapply_ai";
+
+export const GITHUB_NOTIFICATION_SOURCES: readonly Array<{
+  value: GitHubSourceName;
+  label: string;
+  hint: string;
+}>[number][] = [
+  {
+    value: "simplify",
+    label: "Simplify (SWE)",
+    hint: "SimplifyJobs/New-Grad-Positions · Software Engineering",
+  },
+  {
+    value: "simplify_ai",
+    label: "Simplify (AI/Data/ML)",
+    hint: "SimplifyJobs/New-Grad-Positions · Data Science, AI & ML",
+  },
+  {
+    value: "speedyapply",
+    label: "SpeedyApply (SWE)",
+    hint: "speedyapply/2027-SWE-College-Jobs · USA New Grad",
+  },
+  {
+    value: "speedyapply_ai",
+    label: "SpeedyApply (AI/Data/ML)",
+    hint: "speedyapply/2027-AI-College-Jobs · USA New Grad",
+  },
+];
+
 export type NotificationSettings = {
   status: "not_connected" | "pending" | "connected" | "disabled";
   expires_at: string | null;
   subscribed_categories?: JobCategory[];
+  subscribed_sources?: GitHubSourceName[] | null;
 };
 
 async function authenticatedFetch(path: string, init?: RequestInit): Promise<Response> {
@@ -166,11 +196,15 @@ export async function fetchNotificationSettings(
 
 export async function updateNotificationSettings(
   subscribedCategories: JobCategory[],
+  subscribedSources: GitHubSourceName[] | null,
 ): Promise<NotificationSettings> {
   const response = await authenticatedFetch("/v1/me/notification-settings", {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ subscribed_categories: subscribedCategories }),
+    body: JSON.stringify({
+      subscribed_categories: subscribedCategories,
+      subscribed_sources: subscribedSources,
+    }),
   });
   if (!response.ok) throw new Error("Notification preferences could not be saved.");
   return response.json() as Promise<NotificationSettings>;

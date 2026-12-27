@@ -6,7 +6,13 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.auth import get_current_user
-from app.core.db_models import JobPosting, NotificationOutbox, TelegramConnection
+from app.core.db_models import (
+    JobPosting,
+    JobPostingSource,
+    NotificationOutbox,
+    Source,
+    TelegramConnection,
+)
 from app.jobs.categories import JobCategory
 from app.main import create_app
 from app.notifications.service import (
@@ -15,9 +21,12 @@ from app.notifications.service import (
     create_link_intent,
     disable_connection,
     enqueue_new_jobs,
+    get_notification_preferences,
     get_subscribed_categories,
+    set_notification_preferences,
     set_subscribed_categories,
 )
+from app.sources.registry import SourceName, bootstrap_sources
 
 
 def _create_auth_user(session: Session) -> UUID:
@@ -379,6 +388,7 @@ def test_notification_settings_api_reads_and_updates_categories_before_connectin
         "status": "not_connected",
         "expires_at": None,
         "subscribed_categories": ["software_engineering"],
+        "subscribed_sources": None,
     }
 
     empty_reject = client.patch("/v1/me/notification-settings", json={"subscribed_categories": []})
@@ -398,6 +408,7 @@ def test_notification_settings_api_reads_and_updates_categories_before_connectin
         "status": "not_connected",
         "expires_at": None,
         "subscribed_categories": ["data_engineering", "ml_ai"],
+        "subscribed_sources": None,
     }
 
     with session_factory() as session:
@@ -405,3 +416,175 @@ def test_notification_settings_api_reads_and_updates_categories_before_connectin
             JobCategory.DATA_ENGINEERING,
             JobCategory.ML_AI,
         ]
+
+
+def test_notification_settings_api_validates_and_persists_subscribed_sources(
+    session_factory: sessionmaker[Session],
+) -> None:
+    with session_factory.begin() as session:
+        user_id = _create_auth_user(session)
+
+    app = create_app(session_factory)
+    app.dependency_overrides[get_current_user] = lambda: str(user_id)
+    client = TestClient(app)
+
+    empty_sources = client.patch(
+        "/v1/me/notification-settings",
+        json={"subscribed_categories": ["software_engineering"], "subscribed_sources": []},
+    )
+    assert empty_sources.status_code == 422
+
+    board_source = client.patch(
+        "/v1/me/notification-settings",
+        json={
+            "subscribed_categories": ["software_engineering"],
+            "subscribed_sources": ["greenhouse:figma"],
+        },
+    )
+    assert board_source.status_code == 422
+
+    specific = client.patch(
+        "/v1/me/notification-settings",
+        json={
+            "subscribed_categories": ["software_engineering", "data_engineering"],
+            "subscribed_sources": ["speedyapply_ai", "simplify"],
+        },
+    )
+    assert specific.status_code == 200
+    assert specific.json() == {
+        "status": "not_connected",
+        "expires_at": None,
+        "subscribed_categories": ["software_engineering", "data_engineering"],
+        "subscribed_sources": ["simplify", "speedyapply_ai"],
+    }
+
+    reset_all = client.patch(
+        "/v1/me/notification-settings",
+        json={
+            "subscribed_categories": ["software_engineering"],
+            "subscribed_sources": None,
+        },
+    )
+    assert reset_all.status_code == 200
+    assert reset_all.json()["subscribed_sources"] is None
+
+    with session_factory() as session:
+        assert get_notification_preferences(session, user_id) == (
+            [JobCategory.SOFTWARE_ENGINEERING],
+            None,
+        )
+
+
+def test_enqueue_filters_by_subscribed_sources_and_handles_cross_source_discovery(
+    session_factory: sessionmaker[Session],
+) -> None:
+    now = datetime(2026, 6, 15, 14, 0, tzinfo=UTC)
+    seen_at = now + timedelta(minutes=2)
+    with session_factory.begin() as session:
+        bootstrap_sources(session)
+        simplify_src = session.scalar(select(Source).where(Source.name == SourceName.SIMPLIFY))
+        speedy_src = session.scalar(select(Source).where(Source.name == SourceName.SPEEDYAPPLY))
+        assert simplify_src is not None and speedy_src is not None
+        board_src = Source(
+            name="greenhouse:figma",
+            platform="greenhouse",
+            board_name="figma",
+            url="https://job-boards.greenhouse.io/figma",
+            priority=20,
+        )
+        session.add(board_src)
+        session.flush()
+
+        all_sources_user = _create_auth_user(session)
+        simplify_only_user = _create_auth_user(session)
+        set_notification_preferences(
+            session,
+            simplify_only_user,
+            [JobCategory.SOFTWARE_ENGINEERING],
+            [SourceName.SIMPLIFY],
+            now,
+        )
+
+        all_conn = TelegramConnection(
+            user_id=all_sources_user,
+            telegram_user_id=201,
+            telegram_chat_id=301,
+            status="active",
+            created_at=now,
+            activated_at=now,
+            disabled_at=None,
+            updated_at=now,
+        )
+        simplify_conn = TelegramConnection(
+            user_id=simplify_only_user,
+            telegram_user_id=202,
+            telegram_chat_id=302,
+            status="active",
+            created_at=now,
+            activated_at=now,
+            disabled_at=None,
+            updated_at=now,
+        )
+        speedy_job = JobPosting(
+            application_key="https://jobs.example.com/shared",
+            company_name="Stripe",
+            title="Software Engineer New Grad",
+            apply_url="https://jobs.example.com/shared",
+            location="USA",
+            listed_at=seen_at,
+            first_seen_at=seen_at,
+            categories=["software_engineering"],
+        )
+        board_job = JobPosting(
+            application_key="https://jobs.example.com/board",
+            company_name="Figma",
+            title="Software Engineer New Grad",
+            apply_url="https://jobs.example.com/board",
+            location="USA",
+            listed_at=seen_at,
+            first_seen_at=seen_at,
+            categories=["software_engineering"],
+        )
+        session.add_all([all_conn, simplify_conn, speedy_job, board_job])
+        session.flush()
+        session.add_all(
+            [
+                JobPostingSource(
+                    job_posting_id=speedy_job.id,
+                    source_id=speedy_src.id,
+                    last_seen_at=seen_at,
+                    source_position=0,
+                    active=True,
+                    apply_url=speedy_job.apply_url,
+                ),
+                JobPostingSource(
+                    job_posting_id=board_job.id,
+                    source_id=board_src.id,
+                    last_seen_at=seen_at,
+                    source_position=0,
+                    active=True,
+                    apply_url=board_job.apply_url,
+                ),
+            ]
+        )
+        session.flush()
+
+        # First discovery on speedyapply + greenhouse board:
+        # all_sources_user gets both; simplify_only_user gets neither.
+        assert enqueue_new_jobs(session, [speedy_job.id], seen_at, source_name="speedyapply") == 1
+        assert (
+            enqueue_new_jobs(session, [board_job.id], seen_at, source_name="greenhouse:figma") == 1
+        )
+
+        # Later, simplify also lists speedy_job:
+        # simplify_only_user gets notified now; all_sources_user does NOT get a duplicate.
+        assert enqueue_new_jobs(session, [speedy_job.id], seen_at, source_name="simplify") == 1
+
+    with session_factory() as session:
+        outbox = session.scalars(select(NotificationOutbox)).all()
+        by_conn: dict[UUID, list[UUID]] = {}
+        for row in outbox:
+            by_conn.setdefault(row.telegram_connection_id, []).append(row.job_posting_id)
+        assert set(by_conn[all_conn.id]) == {speedy_job.id, board_job.id}
+        assert len(by_conn[all_conn.id]) == 2
+        assert by_conn[simplify_conn.id] == [speedy_job.id]

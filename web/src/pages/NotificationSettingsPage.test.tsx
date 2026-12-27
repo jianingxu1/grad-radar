@@ -160,6 +160,7 @@ describe("NotificationSettingsPage", () => {
           status: "not_connected",
           expires_at: null,
           subscribed_categories: ["software_engineering"],
+          subscribed_sources: null,
         }),
       })
       .mockResolvedValueOnce({
@@ -168,6 +169,7 @@ describe("NotificationSettingsPage", () => {
           status: "not_connected",
           expires_at: null,
           subscribed_categories: ["software_engineering", "data_engineering", "ml_ai"],
+          subscribed_sources: null,
         }),
       });
     vi.stubGlobal("fetch", fetchMock);
@@ -214,16 +216,89 @@ describe("NotificationSettingsPage", () => {
     fireEvent.click(mlCheckbox);
     fireEvent.click(saveButton);
 
-    expect(await within(categorySection).findByText(/Preferences saved · 3 categories/)).toBeVisible();
+    expect(
+      await within(categorySection).findByText(/Preferences saved · 3 categories · all sources/),
+    ).toBeVisible();
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls[1]?.[0]).toContain("/v1/me/notification-settings");
     expect(fetchMock.mock.calls[1]?.[1]).toMatchObject({
       method: "PATCH",
       body: JSON.stringify({
         subscribed_categories: ["software_engineering", "data_engineering", "ml_ai"],
+        subscribed_sources: null,
       }),
     });
     expect(saveButton).toBeDisabled();
     expect(cancelButton).toBeDisabled();
+  });
+
+  it("lets users choose All sources or one or more specific GitHub sources with Save and Cancel", async () => {
+    supabaseMock.auth.getSession.mockResolvedValue({
+      data: {
+        session: { user: signedInUser, access_token: "token" },
+      },
+      error: null,
+    });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          status: "not_connected",
+          expires_at: null,
+          subscribed_categories: ["software_engineering"],
+          subscribed_sources: null,
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          status: "not_connected",
+          expires_at: null,
+          subscribed_categories: ["software_engineering"],
+          subscribed_sources: ["simplify", "simplify_ai"],
+        }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<NotificationSettingsPage user={signedInUser} />);
+
+    await screen.findByRole("button", { name: "Connect Telegram" });
+    const section = screen.getByRole("region", { name: "Alert categories" });
+    const allRadio = within(section).getByRole("radio", { name: /All sources/ });
+    const specificRadio = within(section).getByRole("radio", { name: /Specific GitHub sources/ });
+    const saveButton = within(section).getByRole("button", { name: "Save" });
+    const cancelButton = within(section).getByRole("button", { name: "Cancel" });
+
+    expect(allRadio).toBeChecked();
+    expect(specificRadio).not.toBeChecked();
+
+    // Switch to specific GitHub sources: Save disabled until at least 1 is checked
+    fireEvent.click(specificRadio);
+    expect(saveButton).toBeDisabled();
+    expect(cancelButton).toBeEnabled();
+    expect(
+      within(section).getByText(/Select at least 1 GitHub source \(or choose All sources\)/),
+    ).toBeVisible();
+
+    const simplifySwe = within(section).getByRole("checkbox", { name: /Simplify \(SWE\)/ });
+    const simplifyAi = within(section).getByRole("checkbox", { name: /Simplify \(AI\/Data\/ML\)/ });
+    fireEvent.click(simplifySwe);
+    fireEvent.click(simplifyAi);
+    expect(saveButton).toBeEnabled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(saveButton);
+    expect(
+      await within(section).findByText(/Preferences saved · 1 category · 2 GitHub sources/),
+    ).toBeVisible();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1]?.[1]).toMatchObject({
+      method: "PATCH",
+      body: JSON.stringify({
+        subscribed_categories: ["software_engineering"],
+        subscribed_sources: ["simplify", "simplify_ai"],
+      }),
+    });
   });
 });

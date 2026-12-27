@@ -162,7 +162,9 @@ def _persist_result(
             )
             notifications_enqueued = 0
             if source.initial_sync_completed:
-                notifications_enqueued = enqueue_new_jobs(session, new_ids, cycle_at or checked_at)
+                notifications_enqueued = enqueue_new_jobs(
+                    session, new_ids, cycle_at or checked_at, source_name=source_name
+                )
             source.initial_sync_completed = True
             source.last_successful_sync_at = checked_at
             source.last_sync_status = "success"
