@@ -24,6 +24,13 @@ from app.jobs.categories import JobCategory, classify_job_categories, normalize_
         (".Net Developer with AEM", [JobCategory.SOFTWARE_ENGINEERING]),
         ("Cloud Network Engineer", [JobCategory.SOFTWARE_ENGINEERING]),
         ("Network Development Engineer - IT Cloud", [JobCategory.SOFTWARE_ENGINEERING]),
+        ("Software Test Engineer I", [JobCategory.SOFTWARE_ENGINEERING]),
+        ("Software Quality Assurance Engineer", [JobCategory.SOFTWARE_ENGINEERING]),
+        (
+            "Software Verification Engineer - New College Grad 2027",
+            [JobCategory.SOFTWARE_ENGINEERING],
+        ),
+        ("Entry Level Software Tester", [JobCategory.SOFTWARE_ENGINEERING]),
         ("Junior Data Engineer", [JobCategory.DATA_ENGINEERING]),
         ("Analytics Engineer 1", [JobCategory.DATA_ENGINEERING]),
         ("Machine Learning Engineer New Grad", [JobCategory.ML_AI]),
