@@ -43,14 +43,13 @@ describe("SourcesPage", () => {
       },
     ];
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => sources }));
-    render(<SourcesPage user={null} onNavigate={vi.fn()} />);
+    render(<SourcesPage user={null} />);
 
     expect(await screen.findByRole("link", { name: "Stripe" })).toHaveAttribute(
       "href",
       "https://job-boards.greenhouse.io/stripe",
     );
     expect(screen.getByRole("heading", { level: 1, name: "Sources" })).toBeVisible();
-    expect(screen.getByRole("contentinfo")).toHaveTextContent("© GradRadar");
     expect(screen.queryByRole("button", { name: "Add Source" })).not.toBeInTheDocument();
   });
 
@@ -88,7 +87,7 @@ describe("SourcesPage", () => {
       throw new Error(`unexpected URL: ${url}`);
     });
     vi.stubGlobal("fetch", fetchMock);
-    render(<SourcesPage user={adminUser} onNavigate={vi.fn()} />);
+    render(<SourcesPage user={adminUser} />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Add Source" }));
     fireEvent.change(screen.getByLabelText("Board name"), { target: { value: "stripe" } });
@@ -133,7 +132,7 @@ describe("SourcesPage", () => {
       return { ok: true, json: async () => ({ is_admin: true }) };
     });
     vi.stubGlobal("fetch", fetchMock);
-    render(<SourcesPage user={adminUser} onNavigate={vi.fn()} />);
+    render(<SourcesPage user={adminUser} />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Edit filter" }));
     fireEvent.change(screen.getByLabelText(/level terms/i), {

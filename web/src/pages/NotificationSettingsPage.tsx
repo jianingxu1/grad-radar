@@ -7,15 +7,8 @@ import {
   type NotificationSettings,
 } from "../lib/api";
 import { formatDate } from "../lib/format";
-import { PageShell } from "../components/PageShell";
 
-export function NotificationSettingsPage({
-  user,
-  onNavigate,
-}: {
-  user: User | null;
-  onNavigate: (path: "/") => void;
-}) {
+export function NotificationSettingsPage({ user }: { user: User | null }) {
   const [settings, setSettings] = useState<NotificationSettings | null>(null);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -78,87 +71,85 @@ export function NotificationSettingsPage({
   }
 
   return (
-    <PageShell label="Notifications" onNavigate={onNavigate}>
-      <div className="mx-auto max-w-2xl">
-        <section aria-labelledby="notifications-heading">
-          <h2
-            className="text-2xl font-semibold tracking-tight text-zinc-50"
-            id="notifications-heading"
-          >
-            Notifications
-          </h2>
-          <p className="mt-2 text-sm text-zinc-400">
-            Manage Telegram alerts for newly discovered GradRadar jobs.
+    <div className="mx-auto max-w-2xl py-2">
+      <section aria-labelledby="notifications-heading">
+        <h1
+          className="text-2xl font-semibold tracking-tight text-zinc-50"
+          id="notifications-heading"
+        >
+          Notifications
+        </h1>
+        <p className="mt-2 text-sm text-zinc-400">
+          Manage Telegram alerts for newly discovered GradRadar jobs.
+        </p>
+      </section>
+
+      {!user ? (
+        <div className="mt-6 rounded-xl border border-zinc-800 bg-[#111114] p-6">
+          <p className="text-sm font-medium text-zinc-100">
+            Don’t miss new jobs. Sign in for Telegram alerts.
           </p>
-        </section>
-
-        {!user ? (
-          <div className="mt-6 rounded-xl border border-zinc-800 bg-[#111114] p-6">
-            <p className="text-sm text-zinc-300">
-              Don’t miss new jobs — sign in for Telegram alerts.
-            </p>
-            <button className="mt-4" onClick={() => onNavigate("/")} type="button">
-              Return to sign in
-            </button>
-          </div>
-        ) : (
-          <>
-            <section
-              className="mt-6 rounded-xl border border-zinc-800 bg-[#111114] p-6"
-              aria-live="polite"
-            >
-              {error && (
-                <p
-                  className="mb-4 rounded-lg border border-red-500/30 bg-red-950/30 px-3.5 py-2.5 text-sm text-red-300"
-                  role="alert"
-                >
-                  {error}
-                </p>
-              )}
-              {!settings && !settingsLoaded ? (
-                <p className="text-xs text-zinc-400">Loading notification settings…</p>
-              ) : !settings ? (
-                <button
-                  onClick={() => {
-                    setSettingsLoaded(false);
-                    void load();
-                  }}
-                  type="button"
-                >
-                  Try again
-                </button>
-              ) : (
-                <NotificationState
-                  settings={settings}
-                  busy={busy}
-                  onConnect={() => void connect()}
-                  onStop={() => void stop()}
-                />
-              )}
-            </section>
-
-            <section
-              className="mt-6 rounded-xl border border-zinc-800/80 bg-[#111114]/50 p-6"
-              aria-labelledby="telegram-setup-heading"
-            >
-              <h3 className="text-base font-semibold text-zinc-100" id="telegram-setup-heading">
-                How to set up Telegram alerts
-              </h3>
-              <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-zinc-300">
-                <li>Install Telegram on your phone or computer and sign in.</li>
-                <li>Click the Telegram button above to open the GradRadar bot in Telegram.</li>
-                <li>Press Start in the bot chat to finish connecting.</li>
-                <li>Once you receive “Telegram alerts connected.” in the chat, you are done!</li>
-              </ol>
-              <p className="mt-4 text-xs leading-relaxed text-zinc-400">
-                New job postings will be sent to that chat. Turn on Telegram notifications on your
-                phone or computer so you don’t miss them.
+          <p className="mt-1.5 text-xs text-zinc-400">
+            Use the Google sign-in button in the top right to connect your account.
+          </p>
+        </div>
+      ) : (
+        <>
+          <section
+            className="mt-6 rounded-xl border border-zinc-800 bg-[#111114] p-6"
+            aria-live="polite"
+          >
+            {error && (
+              <p
+                className="mb-4 rounded-lg border border-red-500/30 bg-red-950/30 px-3.5 py-2.5 text-sm text-red-300"
+                role="alert"
+              >
+                {error}
               </p>
-            </section>
-          </>
-        )}
-      </div>
-    </PageShell>
+            )}
+            {!settings && !settingsLoaded ? (
+              <p className="text-xs text-zinc-400">Loading notification settings…</p>
+            ) : !settings ? (
+              <button
+                onClick={() => {
+                  setSettingsLoaded(false);
+                  void load();
+                }}
+                type="button"
+              >
+                Try again
+              </button>
+            ) : (
+              <NotificationState
+                settings={settings}
+                busy={busy}
+                onConnect={() => void connect()}
+                onStop={() => void stop()}
+              />
+            )}
+          </section>
+
+          <section
+            className="mt-6 rounded-xl border border-zinc-800/80 bg-[#111114]/50 p-6"
+            aria-labelledby="telegram-setup-heading"
+          >
+            <h3 className="text-base font-semibold text-zinc-100" id="telegram-setup-heading">
+              How to set up Telegram alerts
+            </h3>
+            <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-zinc-300">
+              <li>Install Telegram on your phone or computer and sign in.</li>
+              <li>Click the Telegram button above to open the GradRadar bot in Telegram.</li>
+              <li>Press Start in the bot chat to finish connecting.</li>
+              <li>Once you receive “Telegram alerts connected.” in the chat, you are done!</li>
+            </ol>
+            <p className="mt-4 text-xs leading-relaxed text-zinc-400">
+              New job postings will be sent to that chat. Turn on Telegram notifications on your
+              phone or computer so you don’t miss them.
+            </p>
+          </section>
+        </>
+      )}
+    </div>
   );
 }
 

@@ -24,9 +24,13 @@ describe("NotificationSettingsPage", () => {
   });
 
   it("shows a login prompt on the notification page when signed out", () => {
-    render(<NotificationSettingsPage user={null} onNavigate={vi.fn()} />);
+    render(<NotificationSettingsPage user={null} />);
 
-    expect(screen.getByText("Don’t miss new jobs — sign in for Telegram alerts.")).toBeVisible();
+    expect(screen.getByText("Don’t miss new jobs. Sign in for Telegram alerts.")).toBeVisible();
+    expect(
+      screen.getByText("Use the Google sign-in button in the top right to connect your account."),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Return to sign in" })).not.toBeInTheDocument();
   });
 
   it("shows Telegram setup steps below the connection box", async () => {
@@ -44,7 +48,7 @@ describe("NotificationSettingsPage", () => {
       }),
     );
 
-    render(<NotificationSettingsPage user={signedInUser} onNavigate={vi.fn()} />);
+    render(<NotificationSettingsPage user={signedInUser} />);
 
     const connectButton = await screen.findByRole("button", { name: "Connect Telegram" });
     const guide = screen.getByRole("region", { name: "How to set up Telegram alerts" });
@@ -71,12 +75,9 @@ describe("NotificationSettingsPage", () => {
       }),
     );
 
-    render(<NotificationSettingsPage user={signedInUser} onNavigate={vi.fn()} />);
+    render(<NotificationSettingsPage user={signedInUser} />);
 
-    expect(screen.getByRole("heading", { level: 2, name: "Notifications" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Back to jobs" })).toBeVisible();
     expect(screen.getByRole("heading", { level: 1, name: "Notifications" })).toBeVisible();
-    expect(screen.getByRole("contentinfo")).toHaveTextContent("© GradRadar");
     expect(screen.getByText(/Manage Telegram alerts/i)).toBeVisible();
     expect(
       await screen.findByText(
@@ -106,7 +107,7 @@ describe("NotificationSettingsPage", () => {
       });
     vi.stubGlobal("fetch", fetchMock);
 
-    render(<NotificationSettingsPage user={signedInUser} onNavigate={vi.fn()} />);
+    render(<NotificationSettingsPage user={signedInUser} />);
 
     expect(await screen.findByRole("button", { name: "Connect Telegram" })).toBeVisible();
     expect(supabaseMock.auth.refreshSession).toHaveBeenCalledOnce();
@@ -128,7 +129,7 @@ describe("NotificationSettingsPage", () => {
         json: async () => ({ status: "not_connected", expires_at: null }),
       });
     vi.stubGlobal("fetch", fetchMock);
-    render(<NotificationSettingsPage user={signedInUser} onNavigate={vi.fn()} />);
+    render(<NotificationSettingsPage user={signedInUser} />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Notification settings could not be loaded.",

@@ -7,18 +7,18 @@ import {
   updateSource,
   type SourceDetail,
   type SourceFilter,
+  type SourceFreshness,
 } from "../lib/api";
-import { PageShell } from "../components/PageShell";
 import { formatDate, sourceLabel } from "../lib/format";
 
 type BoardPlatform = "greenhouse" | "ashby" | "lever" | "oracle" | "smartrecruiters";
 
 export function SourcesPage({
   user,
-  onNavigate,
+  onSourceFreshnessChange,
 }: {
   user: User | null;
-  onNavigate: (path: "/") => void;
+  onSourceFreshnessChange?: (sources: SourceFreshness[]) => void;
 }) {
   const [sources, setSources] = useState<SourceDetail[]>([]);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -38,7 +38,16 @@ export function SourcesPage({
     const controller = new AbortController();
     void fetchSources(controller.signal)
       .then((items) => {
-        if (!controller.signal.aborted) setSources(items);
+        if (!controller.signal.aborted) {
+          setSources(items);
+          onSourceFreshnessChange?.(
+            items.map((item) => ({
+              name: item.name,
+              url: item.url,
+              last_successful_sync_at: item.last_successful_sync_at,
+            })),
+          );
+        }
       })
       .catch((reason: unknown) => {
         if (!controller.signal.aborted) setError(message(reason));
@@ -47,7 +56,7 @@ export function SourcesPage({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, []);
+  }, [onSourceFreshnessChange]);
 
   useEffect(() => {
     if (!user) return;
@@ -113,10 +122,10 @@ export function SourcesPage({
   }
 
   return (
-    <PageShell label="Sources" onNavigate={onNavigate}>
+    <div className="py-2">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-semibold tracking-tight text-zinc-50">Sources</h2>
+          <h1 className="text-2xl font-semibold tracking-tight text-zinc-50">Sources</h1>
           <p className="mt-1 text-sm text-zinc-400">
             Job listings come from GitHub trackers and direct company job boards.
           </p>
@@ -361,7 +370,7 @@ export function SourcesPage({
           </div>
         </form>
       )}
-    </PageShell>
+    </div>
   );
 }
 

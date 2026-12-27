@@ -1,4 +1,3 @@
-import { createRef } from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -42,16 +41,7 @@ const response = {
 };
 
 function renderJobsPage() {
-  return render(
-    <JobsPage
-      user={null}
-      authError={null}
-      googleLoadError={false}
-      googleButtonRef={createRef<HTMLDivElement>()}
-      onNavigate={vi.fn()}
-      onSignOut={vi.fn()}
-    />,
-  );
+  return render(<JobsPage />);
 }
 
 describe("JobsPage", () => {
@@ -89,10 +79,6 @@ describe("JobsPage", () => {
     expect(applicationLink).toHaveAttribute("href", response.items[0].apply_url);
     expect(applicationLink).toHaveAttribute("target", "_blank");
     expect(applicationLink).toHaveAttribute("rel", "noreferrer");
-    const googleSignIn = screen.getByLabelText("Sign in with Google");
-    expect(googleSignIn).toBeVisible();
-    expect(googleSignIn.style.colorScheme).toBe("light");
-    expect(screen.getByRole("button", { name: "Telegram Alerts" })).toBeVisible();
   });
 
   it("links each source to its source URL while the role links to the application", async () => {
@@ -315,13 +301,12 @@ describe("JobsPage", () => {
     expect(checkbox).toBeChecked();
   });
 
-  it("shows a compact paginator and GradRadar footer", async () => {
+  it("shows a compact paginator", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => response }));
     renderJobsPage();
 
     expect(await screen.findByText("Showing 1–25 of 26")).toBeVisible();
     expect(screen.getByRole("button", { name: "1" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("contentinfo")).toHaveTextContent("GradRadar");
   });
 
   it("returns an out-of-range shared page to the last available page", async () => {

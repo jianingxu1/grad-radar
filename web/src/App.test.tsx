@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const supabaseMock = vi.hoisted(() => {
@@ -73,7 +73,7 @@ describe("App", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(<App />);
 
-    expect(screen.getByRole("heading", { name: "How GradRadar works" })).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1, name: "How GradRadar works" })).toBeVisible();
     expect(screen.getByText(/The feed is updated every 15 minutes\./i)).toBeVisible();
     expect(
       screen.getByText(/specific company job boards listed on the Sources page/i),
@@ -86,26 +86,46 @@ describe("App", () => {
         /Log in first, then open the Notifications tab\. Follow the instructions there\./i,
       ),
     ).toBeVisible();
-    expect(
-      screen.getByRole("heading", { level: 1, name: "Frequently asked questions" }),
-    ).toBeVisible();
+    const primaryNav = screen.getByRole("navigation", { name: "Primary" });
+    expect(within(primaryNav).getByRole("button", { name: "FAQ" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(within(primaryNav).getByRole("button", { name: "FAQ" })).toHaveClass("border-zinc-500");
+    expect(within(primaryNav).getByRole("button", { name: "Jobs" })).not.toHaveAttribute(
+      "aria-current",
+    );
+    expect(within(primaryNav).getByRole("button", { name: "Sources" })).toBeVisible();
+    expect(within(primaryNav).getByRole("button", { name: "Telegram Alerts" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Skip to main content" })).toHaveAttribute(
+      "href",
+      "#main-content",
+    );
+    expect(screen.getByRole("main")).toHaveAttribute("id", "main-content");
     expect(screen.getByRole("contentinfo")).toHaveTextContent("© GradRadar");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("preserves feed filters when navigating home", async () => {
+  it("preserves feed filters and sync badge when navigating across pages", async () => {
     window.history.replaceState({}, "", "/?q=platform&page=2");
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => response }));
     render(<App />);
 
     await screen.findByText("Platform Engineer, New Grad");
+    expect(screen.getByRole("button", { name: "Jobs" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByText(/2 sources/i)).toBeVisible();
+
     fireEvent.click(screen.getByRole("button", { name: "FAQ" }));
-    fireEvent.click(screen.getByRole("button", { name: "Back to jobs" }));
+    expect(screen.getByRole("button", { name: "FAQ" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByText(/2 sources/i)).toBeVisible();
+
+    fireEvent.click(screen.getByRole("button", { name: "Jobs" }));
 
     expect(window.location.pathname).toBe("/");
     expect(new URLSearchParams(window.location.search).get("q")).toBe("platform");
     expect(new URLSearchParams(window.location.search).get("page")).toBe("2");
     expect(screen.getByLabelText("Search")).toHaveValue("platform");
+    expect(screen.getByRole("button", { name: "Jobs" })).toHaveAttribute("aria-current", "page");
   });
 
   it("renders the configured Google sign-in control", async () => {
@@ -116,7 +136,7 @@ describe("App", () => {
     expect(screen.getByLabelText("Sign in with Google")).toBeVisible();
   });
 
-  it("keeps the Google sign-in control after navigating from FAQ back to jobs", async () => {
+  it("keeps the Google sign-in control mounted across FAQ and jobs navigation", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => response }));
     const renderButton = vi.fn((container: HTMLElement) => {
       container.append(document.createElement("button"));
@@ -127,10 +147,13 @@ describe("App", () => {
     render(<App />);
 
     await screen.findByText("Platform Engineer, New Grad");
-    fireEvent.click(screen.getByRole("button", { name: "FAQ" }));
-    fireEvent.click(screen.getByRole("button", { name: "Back to jobs" }));
+    await waitFor(() => expect(renderButton).toHaveBeenCalledTimes(1));
 
-    await waitFor(() => expect(renderButton).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByRole("button", { name: "FAQ" }));
+    expect(screen.getByLabelText("Sign in with Google")).toBeVisible();
+
+    fireEvent.click(screen.getByRole("button", { name: "Jobs" }));
+    expect(renderButton).toHaveBeenCalledTimes(1);
     expect(screen.getByLabelText("Sign in with Google")).toBeVisible();
   });
 
@@ -145,13 +168,16 @@ describe("App", () => {
     const accountMenu = await screen.findByLabelText("Account menu");
     expect(accountMenu).toHaveTextContent("user@example.com");
     expect(accountMenu).not.toHaveClass("button-secondary");
-    expect(screen.getByRole("button", { name: "Notifications" })).toBeVisible();
+    const notificationsButton = screen.getByRole("button", { name: "Notifications" });
+    expect(notificationsButton).toBeVisible();
     fireEvent.click(accountMenu);
     const signOutButton = screen.getByRole("button", { name: "Sign out" });
     expect(signOutButton).toBeVisible();
     expect(signOutButton).toHaveClass("bg-transparent", "text-zinc-300");
-    fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
-    expect(await screen.findByRole("heading", { level: 2, name: "Notifications" })).toBeVisible();
+    fireEvent.click(notificationsButton);
+    expect(await screen.findByRole("heading", { level: 1, name: "Notifications" })).toBeVisible();
+    expect(notificationsButton).toHaveAttribute("aria-current", "page");
+    expect(notificationsButton).toHaveClass("bg-violet-600");
     expect(window.location.pathname).toBe("/settings/notifications");
     expect(screen.queryByLabelText("Sign in with Google")).not.toBeInTheDocument();
   });
