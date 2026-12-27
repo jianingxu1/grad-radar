@@ -20,7 +20,9 @@ def test_sources_list_is_public_and_create_requires_admin(
     client = TestClient(app)
     assert [source["name"] for source in client.get("/v1/sources").json()] == [
         "simplify",
+        "simplify_ai",
         "speedyapply",
+        "speedyapply_ai",
     ]
     payload = {"platform": "ashby", "board_name": "openai", "company_name": "OpenAI"}
     assert client.post("/v1/sources", json=payload).status_code == 401

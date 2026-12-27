@@ -11,7 +11,9 @@ from app.core.db_models import Source
 
 class SourceName(StrEnum):
     SIMPLIFY = "simplify"
+    SIMPLIFY_AI = "simplify_ai"
     SPEEDYAPPLY = "speedyapply"
+    SPEEDYAPPLY_AI = "speedyapply_ai"
 
 
 @dataclass(frozen=True)
@@ -36,13 +38,31 @@ SOURCES = (
         url="https://github.com/SimplifyJobs/New-Grad-Positions#-software-engineering-new-grad-roles",
     ),
     SourceDefinition(
+        name=SourceName.SIMPLIFY_AI,
+        repository="SimplifyJobs/New-Grad-Positions",
+        branch="dev",
+        file_path="README.md",
+        parser=SourceName.SIMPLIFY_AI,
+        priority=2,
+        url="https://github.com/SimplifyJobs/New-Grad-Positions#-data-science-ai--machine-learning-new-grad-roles",
+    ),
+    SourceDefinition(
         name=SourceName.SPEEDYAPPLY,
         repository="speedyapply/2027-SWE-College-Jobs",
         branch="main",
         file_path="NEW_GRAD_USA.md",
         parser=SourceName.SPEEDYAPPLY,
-        priority=2,
+        priority=3,
         url="https://github.com/speedyapply/2027-SWE-College-Jobs/blob/main/NEW_GRAD_USA.md",
+    ),
+    SourceDefinition(
+        name=SourceName.SPEEDYAPPLY_AI,
+        repository="speedyapply/2027-AI-College-Jobs",
+        branch="main",
+        file_path="NEW_GRAD_USA.md",
+        parser=SourceName.SPEEDYAPPLY_AI,
+        priority=4,
+        url="https://github.com/speedyapply/2027-AI-College-Jobs/blob/main/NEW_GRAD_USA.md",
     ),
 )
 

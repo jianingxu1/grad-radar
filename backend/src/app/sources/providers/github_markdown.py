@@ -28,18 +28,46 @@ class SourceParser(Protocol):
 
 
 class SpeedyApplyParser:
+    def __init__(
+        self,
+        source_name: SourceName = SourceName.SPEEDYAPPLY,
+        heading: str = "2027 USA SWE New Graduate Positions",
+    ) -> None:
+        self._source_name = source_name
+        self._heading = heading
+
     def parse(self, text: str, revision_at: datetime) -> ParseResult:
-        return _parse_speedyapply(text, revision_at)
+        return _parse_speedyapply(
+            text, revision_at, source_name=self._source_name, heading=self._heading
+        )
 
 
 class SimplifyParser:
+    def __init__(
+        self,
+        source_name: SourceName = SourceName.SIMPLIFY,
+        heading: str = "## 💻 Software Engineering New Grad Roles",
+    ) -> None:
+        self._source_name = source_name
+        self._heading = heading
+
     def parse(self, text: str, revision_at: datetime) -> ParseResult:
-        return _parse_simplify(text, revision_at)
+        return _parse_simplify(
+            text, revision_at, source_name=self._source_name, heading=self._heading
+        )
 
 
 PARSERS: dict[SourceName, SourceParser] = {
     SourceName.SIMPLIFY: SimplifyParser(),
+    SourceName.SIMPLIFY_AI: SimplifyParser(
+        source_name=SourceName.SIMPLIFY_AI,
+        heading="## 🤖 Data Science, AI & Machine Learning New Grad Roles",
+    ),
     SourceName.SPEEDYAPPLY: SpeedyApplyParser(),
+    SourceName.SPEEDYAPPLY_AI: SpeedyApplyParser(
+        source_name=SourceName.SPEEDYAPPLY_AI,
+        heading="2027 USA AI New Graduate Positions",
+    ),
 }
 
 
@@ -50,8 +78,13 @@ def get_parser(name: SourceName) -> SourceParser:
         raise ValueError(f"unsupported source parser: {name}") from error
 
 
-def _parse_speedyapply(text: str, revision_at: datetime) -> ParseResult:
-    heading = "2027 USA SWE New Graduate Positions"
+def _parse_speedyapply(
+    text: str,
+    revision_at: datetime,
+    *,
+    source_name: SourceName = SourceName.SPEEDYAPPLY,
+    heading: str = "2027 USA SWE New Graduate Positions",
+) -> ParseResult:
     result = ParseResult([])
     active = False
     in_target_section = False
@@ -91,7 +124,7 @@ def _parse_speedyapply(text: str, revision_at: datetime) -> ParseResult:
         posting_cell = cells[headers["posting"]]
         _append(
             result,
-            SourceName.SPEEDYAPPLY,
+            source_name,
             cells[headers["company"]],
             cells[headers["position"]],
             cells[headers["location"]],
@@ -102,19 +135,23 @@ def _parse_speedyapply(text: str, revision_at: datetime) -> ParseResult:
         )
         source_position += 1
     if not found_target_section:
-        raise ValueError("missing SpeedyApply new-grad heading")
+        raise ValueError(f"missing SpeedyApply new-grad heading: {heading}")
     if result.parsed == 0:
         raise ValueError("SpeedyApply new-grad table has no job rows")
     return result
 
 
-def _parse_simplify(text: str, revision_at: datetime) -> ParseResult:
-    marker = "## 💻 Software Engineering New Grad Roles"
-    if marker not in text:
-        raise ValueError("missing Simplify SWE heading")
-    section = (
-        text.split(marker, 1)[1].split("Inactive roles", 1)[0].split("## Product Management", 1)[0]
-    )
+def _parse_simplify(
+    text: str,
+    revision_at: datetime,
+    *,
+    source_name: SourceName = SourceName.SIMPLIFY,
+    heading: str = "## 💻 Software Engineering New Grad Roles",
+) -> ParseResult:
+    if heading not in text:
+        raise ValueError(f"missing Simplify heading: {heading}")
+    after_heading = text.split(heading, 1)[1]
+    section = re.split(r"(?m)^## ", after_heading, maxsplit=1)[0].split("Inactive roles", 1)[0]
     soup = BeautifulSoup(section, "html.parser")
     table = soup.find("table")
     if table is None:
@@ -139,7 +176,7 @@ def _parse_simplify(text: str, revision_at: datetime) -> ParseResult:
         result.parsed += 1
         _append(
             result,
-            SourceName.SIMPLIFY,
+            source_name,
             company,
             values[1],
             values[2],

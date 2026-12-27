@@ -24,3 +24,22 @@
 <table><tr><th>Company</th><th>Role</th><th>Location</th><th>Application</th><th>Age</th></tr><tr><td>Inactive</td><td>SWE</td><td>Seattle, WA</td><td><a href="https://example.com/inactive"><img alt="Apply"></a></td><td>1d</td></tr></table>
 
 ## Product Management New Grad Roles
+
+## 🤖 Data Science, AI & Machine Learning New Grad Roles
+
+<table style="width: 100%; border-collapse: collapse;">
+<thead><tr><th>Company</th><th>Role</th><th>Location</th><th>Application</th><th>Age</th></tr></thead>
+<tbody>
+<tr>
+<td><strong><a href="https://simplify.jobs/c/Snowflake?utm_source=GHList">Snowflake</a></strong></td>
+<td>Junior Data Engineer</td><td>Bellevue, WA</td>
+<td><div><a href="https://careers.snowflake.com/jobs/123?utm_source=Simplify"><img alt="Apply"></a></div></td><td>0d</td>
+</tr>
+<tr>
+<td><strong><a href="https://simplify.jobs/c/ScaleAI?utm_source=GHList">Scale AI</a></strong></td>
+<td>Machine Learning Engineer New Grad</td><td>San Francisco, CA</td>
+<td><div><a href="https://boards.greenhouse.io/scaleai/jobs/456?utm_source=Simplify"><img alt="Apply"></a></div></td><td>1d</td>
+</tr>
+</tbody></table>
+
+## 📈 Quantitative Finance New Grad Roles

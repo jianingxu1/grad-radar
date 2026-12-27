@@ -129,8 +129,18 @@ def test_jobs_api_filters_paginates_and_returns_listing_attributes(
             "last_successful_sync_at": now.isoformat().replace("+00:00", "Z"),
         },
         {
+            "name": "simplify_ai",
+            "url": "https://github.com/SimplifyJobs/New-Grad-Positions#-data-science-ai--machine-learning-new-grad-roles",
+            "last_successful_sync_at": None,
+        },
+        {
             "name": "speedyapply",
             "url": "https://github.com/speedyapply/2027-SWE-College-Jobs/blob/main/NEW_GRAD_USA.md",
+            "last_successful_sync_at": None,
+        },
+        {
+            "name": "speedyapply_ai",
+            "url": "https://github.com/speedyapply/2027-AI-College-Jobs/blob/main/NEW_GRAD_USA.md",
             "last_successful_sync_at": None,
         },
     ]

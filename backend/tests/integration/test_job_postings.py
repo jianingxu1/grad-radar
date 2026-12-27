@@ -38,7 +38,7 @@ def test_persistence_deduplicates_sources_and_keeps_higher_priority_display_fiel
 ) -> None:
     first_seen = datetime(2026, 1, 2, tzinfo=UTC)
     with session_factory.begin() as session:
-        assert bootstrap_sources(session) == 2
+        assert bootstrap_sources(session) == 4
         job = persist_posting(
             session, _posting(SourceName.SPEEDYAPPLY, "SpeedyApply Co"), first_seen
         )
@@ -66,7 +66,7 @@ def test_persistence_refreshes_display_fields_from_the_current_primary_source(
 ) -> None:
     first_seen = datetime(2026, 1, 2, tzinfo=UTC)
     with session_factory.begin() as session:
-        assert bootstrap_sources(session) == 2
+        assert bootstrap_sources(session) == 4
         job = persist_posting(
             session, _posting(SourceName.SIMPLIFY, "Old company name"), first_seen
         )
@@ -91,7 +91,7 @@ def test_batch_persistence_deduplicates_keys_and_preserves_source_priority(
 ) -> None:
     first_seen = datetime(2026, 1, 2, tzinfo=UTC)
     with session_factory.begin() as session:
-        assert bootstrap_sources(session) == 2
+        assert bootstrap_sources(session) == 4
         jobs = persist_postings(
             session,
             [
@@ -116,7 +116,7 @@ def test_batch_persistence_uses_a_bounded_number_of_statements(
     session_factory: sessionmaker[Session],
 ) -> None:
     with session_factory.begin() as session:
-        assert bootstrap_sources(session) == 2
+        assert bootstrap_sources(session) == 4
 
     with session_factory.begin() as session:
         statements: list[str] = []

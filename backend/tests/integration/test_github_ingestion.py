@@ -82,12 +82,18 @@ def test_worker_updates_all_source_freshness_for_unchanged_revisions(
 ) -> None:
     shas = {
         SourceName.SIMPLIFY: "e" * 40,
+        SourceName.SIMPLIFY_AI: "e" * 40,
         SourceName.SPEEDYAPPLY: "f" * 40,
+        SourceName.SPEEDYAPPLY_AI: "1" * 40,
     }
     fixtures = {
         SourceName.SIMPLIFY: Path(__file__).parents[1] / "fixtures" / "simplify_new_grad.md",
+        SourceName.SIMPLIFY_AI: Path(__file__).parents[1] / "fixtures" / "simplify_new_grad.md",
         SourceName.SPEEDYAPPLY: (
             Path(__file__).parents[1] / "fixtures" / "speedyapply_new_grad.md"
+        ),
+        SourceName.SPEEDYAPPLY_AI: (
+            Path(__file__).parents[1] / "fixtures" / "speedyapply_ai_new_grad.md"
         ),
     }
 
@@ -95,17 +101,20 @@ def test_worker_updates_all_source_freshness_for_unchanged_revisions(
         commit_routes = {}
         raw_routes = {}
         for definition in SOURCES:
-            commit_routes[definition.name] = respx.get(
+            key = (definition.repository, definition.branch, definition.file_path)
+            if key in commit_routes:
+                continue
+            commit_routes[key] = respx.get(
                 f"https://api.github.com/repos/{definition.repository}/commits",
                 params={"sha": definition.branch, "path": definition.file_path, "per_page": "1"},
             ).mock(return_value=_commit_response(shas[definition.name]))
-            raw_routes[definition.name] = respx.get(
+            raw_routes[key] = respx.get(
                 "https://raw.githubusercontent.com/"
                 f"{definition.repository}/{shas[definition.name]}/{definition.file_path}"
             ).mock(return_value=Response(200, text=fixtures[definition.name].read_text()))
 
         summaries = ingest_all(session_factory)
-        assert [summary.status for summary in summaries] == ["success", "success"]
+        assert [summary.status for summary in summaries] == ["success"] * len(SOURCES)
 
         previous_sync_at = datetime(2026, 1, 1, tzinfo=UTC)
         with session_factory.begin() as session:
@@ -115,16 +124,22 @@ def test_worker_updates_all_source_freshness_for_unchanged_revisions(
                 source.last_successful_sync_at = previous_sync_at
 
         summaries = ingest_all(session_factory)
-        assert [summary.status for summary in summaries] == ["unchanged", "unchanged"]
+        assert [summary.status for summary in summaries] == ["unchanged"] * len(SOURCES)
 
-    assert all(route.call_count == 2 for route in commit_routes.values())
-    assert all(route.call_count == 1 for route in raw_routes.values())
+    expected_per_repo = {
+        ("SimplifyJobs/New-Grad-Positions", "dev", "README.md"): 2,
+        ("speedyapply/2027-SWE-College-Jobs", "main", "NEW_GRAD_USA.md"): 1,
+        ("speedyapply/2027-AI-College-Jobs", "main", "NEW_GRAD_USA.md"): 1,
+    }
+    for key, sources_using_file in expected_per_repo.items():
+        assert commit_routes[key].call_count == 2 * sources_using_file
+        assert raw_routes[key].call_count == sources_using_file
     with session_factory() as session:
         freshness = {
             source.name: source.last_successful_sync_at
             for source in session.scalars(select(Source)).all()
         }
-    assert set(freshness) == {str(SourceName.SIMPLIFY), str(SourceName.SPEEDYAPPLY)}
+    assert set(freshness) == {str(definition.name) for definition in SOURCES}
     assert all(
         synced_at is not None and synced_at > previous_sync_at for synced_at in freshness.values()
     )
