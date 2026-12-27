@@ -15,6 +15,7 @@ const response = {
       location: "Boston, MA",
       listed_at: "2026-09-14T10:00:00Z",
       first_seen_at: "2026-09-14T11:00:00Z",
+      categories: ["software_engineering", "ml_ai"],
       sources: [
         {
           name: "simplify",
@@ -348,5 +349,35 @@ describe("JobsPage", () => {
     expect(await screen.findByText("No jobs match these filters.")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("filters by multiple categories and renders category badges on jobs", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => response }));
+    renderJobsPage();
+
+    await screen.findByText("Platform Engineer, New Grad");
+    const listings = screen.getByRole("region", { name: "Job listings" });
+    expect(within(listings).getByText("Software Engineering")).toBeVisible();
+    expect(within(listings).getByText("ML / AI")).toBeVisible();
+
+    const categoryGroup = screen.getByRole("group", { name: "Category" });
+    const allButton = within(categoryGroup).getByRole("button", { name: "All categories" });
+    const deButton = within(categoryGroup).getByRole("button", { name: "Data Engineering" });
+    const mlButton = within(categoryGroup).getByRole("button", { name: "ML / AI" });
+
+    expect(allButton).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(deButton);
+    await waitFor(() => expect(window.location.search).toContain("categories=data_engineering"));
+    expect(deButton).toHaveAttribute("aria-pressed", "true");
+    expect(allButton).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(mlButton);
+    await waitFor(() =>
+      expect(window.location.search).toContain("categories=data_engineering&categories=ml_ai"),
+    );
+
+    fireEvent.click(allButton);
+    await waitFor(() => expect(window.location.search).not.toContain("categories="));
+    expect(allButton).toHaveAttribute("aria-pressed", "true");
   });
 });

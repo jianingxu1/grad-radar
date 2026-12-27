@@ -113,6 +113,7 @@ def test_jobs_api_filters_paginates_and_returns_listing_attributes(
         "location": "Remote, USA",
         "listed_at": (now - timedelta(hours=1)).isoformat().replace("+00:00", "Z"),
         "first_seen_at": now.isoformat().replace("+00:00", "Z"),
+        "categories": ["software_engineering"],
         "sources": [
             {
                 "name": "simplify",
@@ -412,6 +413,87 @@ def test_api_allows_configured_frontend_origin(session_factory: sessionmaker[Ses
     )
 
     assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+
+
+def test_jobs_api_filters_by_categories_and_backfills(
+    session_factory: sessionmaker[Session],
+) -> None:
+    from app.jobs.repository import backfill_job_categories
+
+    now = datetime.now(UTC)
+    with session_factory.begin() as session:
+        bootstrap_sources(session)
+        swe = persist_posting(
+            session,
+            _posting(
+                "https://jobs.example.com/swe",
+                "Stripe",
+                "Boston, MA",
+                now,
+                title="Software Engineer New Grad",
+            ),
+            now,
+        )
+        de = persist_posting(
+            session,
+            _posting(
+                "https://jobs.example.com/de",
+                "Snowflake",
+                "Bellevue, WA",
+                now - timedelta(minutes=1),
+                title="Junior Data Engineer",
+            ),
+            now,
+        )
+        hybrid = persist_posting(
+            session,
+            _posting(
+                "https://jobs.example.com/hybrid",
+                "Databricks",
+                "San Francisco, CA",
+                now - timedelta(minutes=2),
+                title="Software Engineer 1 - AI/ML",
+            ),
+            now,
+        )
+        other = persist_posting(
+            session,
+            _posting(
+                "https://jobs.example.com/other",
+                "Acme",
+                "Austin, TX",
+                now - timedelta(minutes=3),
+                title="Associate Cloud Support Engineer",
+            ),
+            now,
+        )
+        # Simulate pre-migration row needing backfill
+        de.categories = ["other"]
+
+    with session_factory.begin() as session:
+        assert backfill_job_categories(session) == 1
+        assert backfill_job_categories(session) == 0
+
+    client = TestClient(create_app(session_factory))
+
+    assert [
+        job["id"] for job in client.get("/v1/jobs?categories=data_engineering").json()["items"]
+    ] == [str(de.id)]
+    assert [job["id"] for job in client.get("/v1/jobs?categories=ml_ai").json()["items"]] == [
+        str(hybrid.id)
+    ]
+    assert [
+        job["id"]
+        for job in client.get("/v1/jobs?categories=data_engineering&categories=ml_ai").json()[
+            "items"
+        ]
+    ] == [str(de.id), str(hybrid.id)]
+    assert [
+        job["id"] for job in client.get("/v1/jobs?categories=software_engineering").json()["items"]
+    ] == [str(swe.id), str(hybrid.id)]
+    assert [job["id"] for job in client.get("/v1/jobs?categories=other").json()["items"]] == [
+        str(other.id)
+    ]
 
 
 def test_jobs_api_loads_provenance_and_metadata_in_batched_queries(

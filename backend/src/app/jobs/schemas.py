@@ -24,6 +24,7 @@ class JobResponse(BaseModel):
     location: str
     listed_at: datetime | None
     first_seen_at: datetime
+    categories: list[str] = []
     sources: list[SourceResponse]
 
 

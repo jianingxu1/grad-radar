@@ -9,6 +9,7 @@ describe("job feed query state", () => {
       q: "platform",
       listedWithinHours: "168",
       sources: ["simplify", "speedyapply"],
+      categories: ["data_engineering", "ml_ai"],
       sortBy: "company_name",
       sortDirection: "asc",
       page: 2,
@@ -16,6 +17,7 @@ describe("job feed query state", () => {
 
     expect(params.get("offset")).toBe(String(PAGE_SIZE));
     expect(params.getAll("sources")).toEqual(["simplify", "speedyapply"]);
+    expect(params.getAll("categories")).toEqual(["data_engineering", "ml_ai"]);
     expect(params.get("sort_by")).toBe("company_name");
     expect(params.get("sort_direction")).toBe("asc");
   });
@@ -50,5 +52,13 @@ describe("job feed query state", () => {
     expect(filters.sources).toEqual([NO_SOURCES]);
     expect(filtersToSearch(filters)).toContain(`sources=${NO_SOURCES}`);
     expect(toSearchParams(filters).getAll("sources")).toEqual([NO_SOURCES]);
+  });
+
+  it("hydrates valid categories and ignores unknown category params", () => {
+    const filters = filtersFromSearch(
+      "?categories=data_engineering&categories=invalid_cat&categories=ml_ai",
+    );
+    expect(filters.categories).toEqual(["data_engineering", "ml_ai"]);
+    expect(filtersToSearch(filters)).toContain("categories=data_engineering&categories=ml_ai");
   });
 });

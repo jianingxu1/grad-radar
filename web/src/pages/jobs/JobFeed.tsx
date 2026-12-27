@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import type { JobFilters, JobPage } from "../../lib/api";
+import type { JobCategory, JobFilters, JobPage } from "../../lib/api";
+import { categoryBadgeClass, categoryLabel } from "../../lib/categories";
 import { formatDate, sourceLabel } from "../../lib/format";
 
 function useIsMobile(): boolean {
@@ -251,6 +252,22 @@ function FreshnessGroup({
   );
 }
 
+function CategoryBadges({ categories }: { categories?: JobCategory[] }) {
+  if (!categories || categories.length === 0) return null;
+  return (
+    <div className="mt-1.5 flex flex-wrap gap-1">
+      {categories.map((category) => (
+        <span
+          key={category}
+          className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-medium ${categoryBadgeClass(category)}`}
+        >
+          {categoryLabel(category)}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 function SourceBadges({ sources }: { sources: JobPage["items"][number]["sources"] }) {
   return (
     <div className="flex flex-wrap gap-1">
@@ -296,6 +313,7 @@ function JobRow({ job }: { job: JobPage["items"][number] }) {
         >
           {job.title}
         </a>
+        <CategoryBadges categories={job.categories} />
       </td>
       <td className="break-words px-3.5 py-3 text-xs text-zinc-400" title={job.location}>
         {job.location}
@@ -360,6 +378,7 @@ function JobCard({ job }: { job: JobPage["items"][number] }) {
       >
         {job.title}
       </a>
+      <CategoryBadges categories={job.categories} />
       <p className="mt-1 text-xs text-zinc-400">{job.location}</p>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/70 pt-2.5">
         <SourceBadges sources={job.sources} />

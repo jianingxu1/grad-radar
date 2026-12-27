@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
-import type { JobFilters, SourceName } from "../../lib/api";
+import type { JobCategory, JobFilters, SourceName } from "../../lib/api";
+import { JOB_CATEGORIES } from "../../lib/categories";
 import { sourceLabel } from "../../lib/format";
 import { NO_SOURCES } from "./filterState";
 
@@ -15,6 +16,8 @@ export function FeedFilters({
   filters,
   onChange,
   onToggleSource,
+  onToggleCategory,
+  onClearCategories,
   onUncheckAll,
   onCheckAll,
   sources,
@@ -22,6 +25,8 @@ export function FeedFilters({
   filters: JobFilters;
   onChange: (changes: Partial<JobFilters>) => void;
   onToggleSource: (source: SourceName) => void;
+  onToggleCategory: (category: JobCategory) => void;
+  onClearCategories: () => void;
   onUncheckAll: () => void;
   onCheckAll: () => void;
   sources: SourceName[];
@@ -161,6 +166,43 @@ export function FeedFilters({
             </div>
           </details>
         </div>
+      </div>
+
+      <div
+        aria-label="Category"
+        role="group"
+        className="mt-2.5 flex flex-wrap items-center gap-1.5"
+      >
+        <button
+          type="button"
+          aria-pressed={filters.categories.length === 0}
+          onClick={onClearCategories}
+          className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
+            filters.categories.length === 0
+              ? "border-violet-500/60 bg-violet-500/15 text-violet-100 hover:bg-violet-500/20"
+              : "border-zinc-800 bg-[#111114] text-zinc-400 hover:border-zinc-700 hover:bg-zinc-900 hover:text-zinc-200"
+          }`}
+        >
+          All categories
+        </button>
+        {JOB_CATEGORIES.map((category) => {
+          const selected = filters.categories.includes(category.value);
+          return (
+            <button
+              key={category.value}
+              type="button"
+              aria-pressed={selected}
+              onClick={() => onToggleCategory(category.value)}
+              className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
+                selected
+                  ? "border-violet-500/60 bg-violet-500/15 text-violet-100 hover:bg-violet-500/20"
+                  : "border-zinc-800 bg-[#111114] text-zinc-400 hover:border-zinc-700 hover:bg-zinc-900 hover:text-zinc-200"
+              }`}
+            >
+              {category.label}
+            </button>
+          );
+        })}
       </div>
     </section>
   );

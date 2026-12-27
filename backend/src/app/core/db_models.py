@@ -11,7 +11,7 @@ from sqlalchemy import (
     String,
     Text,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -30,6 +30,7 @@ class JobPosting(Base):
     location: Mapped[str]
     listed_at: Mapped[datetime | None]
     first_seen_at: Mapped[datetime]
+    categories: Mapped[list[str]] = mapped_column(ARRAY(Text), default=lambda: ["other"])
 
 
 class Source(Base):

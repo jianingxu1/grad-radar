@@ -1,3 +1,6 @@
+import type { JobCategory } from "./categories";
+
+export type { JobCategory };
 export type SourceName = string;
 
 export type SourceFilter = {
@@ -28,6 +31,7 @@ export type Job = {
   location: string;
   listed_at: string | null;
   first_seen_at: string;
+  categories?: JobCategory[];
   sources: Array<{ name: SourceName; url: string; apply_url: string | null }>;
 };
 
@@ -49,6 +53,7 @@ export type JobFilters = {
   q: string;
   listedWithinHours: string;
   sources: SourceName[];
+  categories: JobCategory[];
   sortBy: "company_name" | "listed_at";
   sortDirection: "asc" | "desc";
   page: number;
@@ -75,6 +80,7 @@ export function toSearchParams(filters: JobFilters): URLSearchParams {
     if (value) params.set(key, value);
   }
   for (const source of filters.sources) params.append("sources", source);
+  for (const category of filters.categories) params.append("categories", category);
   return params;
 }
 

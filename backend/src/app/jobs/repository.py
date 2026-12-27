@@ -9,6 +9,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.core.db_models import JobPosting, JobPostingSource, Source
+from app.jobs.categories import classify_job_categories
 from app.jobs.parsed import ParsedJobPosting
 from app.jobs.schemas import SourceResponse
 from app.sources.schemas import SourceFreshnessResponse
@@ -74,6 +75,7 @@ def persist_postings(
             job.company_name, job.title = posting.company_name, posting.title
             job.apply_url, job.location = str(posting.apply_url), posting.location
             job.listed_at = _merged_listed_at(job.listed_at, posting.listed_at)
+            job.categories = classify_job_categories(posting.title)
         elif job.listed_at is None and posting.listed_at is not None:
             job.listed_at = posting.listed_at
         known_sources.add(str(posting.source_name))
@@ -90,6 +92,7 @@ def persist_postings(
                     "location": posting.location,
                     "listed_at": posting.listed_at,
                     "first_seen_at": seen_at.astimezone(UTC),
+                    "categories": classify_job_categories(posting.title),
                 }
                 for posting in new_postings_by_key.values()
             ],
@@ -150,6 +153,7 @@ def query_jobs(
     posted_within_hours: int | None = None,
     listed_within_hours: int | None = None,
     sources: list[str] | None = None,
+    categories: list[str] | None = None,
     sort_by: Literal["company_name", "listed_at"] = "listed_at",
     sort_direction: Literal["asc", "desc"] = "desc",
     offset: int = 0,
@@ -216,6 +220,8 @@ def query_jobs(
         statement = statement.where(
             JobPosting.listed_at >= datetime.now(UTC) - timedelta(hours=listed_within_hours)
         )
+    if categories:
+        statement = statement.where(JobPosting.categories.overlap(categories))
     total = session.scalar(select(func.count()).select_from(statement.subquery()))
     if sort_by == "listed_at":
         date_order = (
@@ -271,6 +277,17 @@ def fetch_source_freshness(session: Session) -> list[SourceFreshnessResponse]:
         )
         for source in session.scalars(select(Source).where(Source.enabled).order_by(Source.name))
     ]
+
+
+def backfill_job_categories(session: Session) -> int:
+    """Recompute and update ``categories`` for every stored job posting."""
+    updated = 0
+    for job in session.scalars(select(JobPosting)):
+        classified = classify_job_categories(job.title)
+        if list(job.categories or []) != classified:
+            job.categories = classified
+            updated += 1
+    return updated
 
 
 def _display_priority(source_names: set[str], priorities: dict[str, int]) -> int:

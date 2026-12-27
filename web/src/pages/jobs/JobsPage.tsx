@@ -3,6 +3,7 @@ import { Pagination } from "../../components/Pagination";
 import {
   fetchJobs,
   PAGE_SIZE,
+  type JobCategory,
   type JobFilters,
   type JobPage,
   type SourceFreshness,
@@ -83,6 +84,13 @@ export function JobsPage({
     });
   }
 
+  function toggleCategory(category: JobCategory): void {
+    const next = filters.categories.includes(category)
+      ? filters.categories.filter((value) => value !== category)
+      : [...filters.categories, category];
+    changeFilters({ categories: next });
+  }
+
   function changePage(nextPage: number): void {
     const next = { ...filters, page: nextPage };
     setLoading(true);
@@ -108,11 +116,11 @@ export function JobsPage({
       <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-zinc-50 sm:text-2xl">
-            U.S. New-Grad SWE Radar
+            U.S. New-Grad Tech Radar
           </h1>
           <p className="mt-1 text-xs text-zinc-400 sm:text-sm">
-            Deduplicated entry-level software engineering roles from community trackers and direct
-            company boards.
+            Deduplicated entry-level software, data, and AI/ML roles from community trackers and
+            direct company boards.
           </p>
         </div>
         {page && (
@@ -136,6 +144,8 @@ export function JobsPage({
         filters={filters}
         onChange={changeFilters}
         onToggleSource={toggleSource}
+        onToggleCategory={toggleCategory}
+        onClearCategories={() => changeFilters({ categories: [] })}
         onUncheckAll={() => changeFilters({ sources: [NO_SOURCES] })}
         onCheckAll={() => changeFilters({ sources: [] })}
         sources={page?.source_freshness.map((source) => source.name) ?? []}

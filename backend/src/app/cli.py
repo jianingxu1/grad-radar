@@ -9,6 +9,7 @@ from app.core.logging import configure_logging
 from app.core.settings import get_settings
 from app.ingestion.boards import ingest_all_boards
 from app.ingestion.github import IngestionSummary, ingest_all
+from app.jobs.repository import backfill_job_categories
 from app.notifications.health import (
     DeliveryRunHealth,
     inspect_delivery_run,
@@ -105,6 +106,14 @@ def run_requeue_failed_notifications(session_factory: sessionmaker[Session]) -> 
     return requeued
 
 
+def run_backfill_categories(session_factory: sessionmaker[Session]) -> int:
+    logger.info("Backfilling job categories")
+    with session_factory.begin() as session:
+        updated = backfill_job_categories(session)
+    logger.info("Backfilled categories for %s jobs", updated)
+    return updated
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -114,6 +123,7 @@ def main() -> None:
             "ingest",
             "deliver-notifications",
             "requeue-failed-notifications",
+            "backfill-categories",
         ),
     )
     command = parser.parse_args().command
@@ -137,6 +147,10 @@ def main() -> None:
         if command == "requeue-failed-notifications":
             requeued = run_requeue_failed_notifications(session_factory)
             print(f"requeued failed notifications (count={requeued})")
+            return
+        if command == "backfill-categories":
+            updated = run_backfill_categories(session_factory)
+            print(f"backfilled job categories (updated={updated})")
             return
         with transaction(session_factory) as session:
             created = bootstrap_sources(session) + bootstrap_seed_boards(session)

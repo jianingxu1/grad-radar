@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.database import make_get_session
 from app.core.db_models import JobPosting
+from app.jobs.categories import JobCategory
 from app.jobs.repository import fetch_source_freshness, fetch_sources_by_job, query_jobs
 from app.jobs.schemas import HealthResponse, JobPageResponse, JobResponse, SourceResponse
 
@@ -51,6 +52,7 @@ def create_router(session_factory: sessionmaker[Session] | None = None) -> APIRo
         posted_within_hours: Annotated[int | None, Query(ge=1, le=87600)] = None,
         listed_within_hours: Annotated[int | None, Query(ge=1, le=87600)] = None,
         sources: Annotated[list[str] | None, Query(max_length=100)] = None,
+        categories: Annotated[list[JobCategory] | None, Query(max_length=20)] = None,
         sort_by: Literal["company_name", "listed_at"] = "listed_at",
         sort_direction: Literal["asc", "desc"] = "desc",
         offset: Annotated[int, Query(ge=0, le=10000)] = 0,
@@ -66,6 +68,7 @@ def create_router(session_factory: sessionmaker[Session] | None = None) -> APIRo
             posted_within_hours=posted_within_hours,
             listed_within_hours=listed_within_hours,
             sources=sources,
+            categories=[category.value for category in categories] if categories else None,
             sort_by=sort_by,
             sort_direction=sort_direction,
             offset=offset,
@@ -92,5 +95,6 @@ def _job_response(job: JobPosting, sources: list[SourceResponse]) -> JobResponse
         location=job.location,
         listed_at=job.listed_at,
         first_seen_at=job.first_seen_at,
+        categories=list(job.categories or []),
         sources=sources,
     )
