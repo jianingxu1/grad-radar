@@ -19,9 +19,8 @@ export function App() {
   const [path, setPath] = useState<AppPath>(() => toAppPath(window.location.pathname));
   const [user, setUser] = useState<User | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
-  const [googleLoadError, setGoogleLoadError] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
   const [sourceFreshness, setSourceFreshness] = useState<SourceFreshness[] | undefined>(undefined);
-  const googleButtonRef = useRef<HTMLDivElement>(null);
   const jobsSearchRef = useRef(window.location.pathname === "/" ? window.location.search : "");
 
   useEffect(() => {
@@ -32,7 +31,7 @@ export function App() {
     } = supabase.auth.onAuthStateChange((_event, session) => {
       if (session) {
         setAuthError(null);
-        googleButtonRef.current?.replaceChildren();
+        setSigningIn(false);
       }
       setUser(session?.user ?? null);
     });
@@ -50,86 +49,6 @@ export function App() {
       });
     return () => subscription.unsubscribe();
   }, []);
-
-  useEffect(() => {
-    const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
-    if (user || !supabase || !googleClientId || !googleButtonRef.current) return;
-    const authClient = supabase;
-
-    let cancelled = false;
-    let loadTimeout: ReturnType<typeof setTimeout> | undefined;
-    let buttonWidth = window.innerWidth < 640 ? 200 : 220;
-    async function renderGoogleButton(): Promise<void> {
-      if (!window.google || cancelled || !googleButtonRef.current) return;
-      try {
-        const nonce = await createNonce();
-        if (cancelled || !googleButtonRef.current) return;
-
-        window.google.accounts.id.initialize({
-          client_id: googleClientId,
-          nonce: nonce.hashed,
-          callback: (response) => {
-            void authClient.auth
-              .signInWithIdToken({
-                provider: "google",
-                token: response.credential,
-                nonce: nonce.raw,
-              })
-              .then(({ error: signInError }) => {
-                if (signInError) {
-                  setAuthError(signInError.message);
-                } else {
-                  setAuthError(null);
-                }
-              })
-              .catch((reason: unknown) => {
-                setAuthError(reason instanceof Error ? reason.message : "Google sign-in failed");
-              });
-          },
-        });
-        googleButtonRef.current.replaceChildren();
-        buttonWidth = window.innerWidth < 640 ? 200 : 220;
-        window.google.accounts.id.renderButton(googleButtonRef.current, {
-          theme: "filled_black",
-          size: "large",
-          text: "sign_in",
-          shape: "rectangular",
-          width: buttonWidth,
-        });
-        setGoogleLoadError(false);
-      } catch (reason: unknown) {
-        setGoogleLoadError(true);
-        setAuthError(reason instanceof Error ? reason.message : "Google sign-in failed");
-      }
-    }
-
-    const script = document.querySelector<HTMLScriptElement>(
-      'script[src="https://accounts.google.com/gsi/client"]',
-    );
-    const handleScriptError = () => setGoogleLoadError(true);
-    const handleResize = () => {
-      if ((window.innerWidth < 640 ? 200 : 220) !== buttonWidth) {
-        void renderGoogleButton();
-      }
-    };
-    script?.addEventListener("error", handleScriptError);
-    script?.addEventListener("load", renderGoogleButton);
-    window.addEventListener("resize", handleResize);
-    if (window.google) {
-      void renderGoogleButton();
-    } else {
-      loadTimeout = setTimeout(() => {
-        if (!cancelled && !window.google) setGoogleLoadError(true);
-      }, 10000);
-    }
-    return () => {
-      cancelled = true;
-      if (loadTimeout) clearTimeout(loadTimeout);
-      script?.removeEventListener("error", handleScriptError);
-      script?.removeEventListener("load", renderGoogleButton);
-      window.removeEventListener("resize", handleResize);
-    };
-  }, [user]);
 
   useEffect(() => {
     const onPopState = () => {
@@ -153,6 +72,25 @@ export function App() {
     },
     [path],
   );
+
+  async function signIn(): Promise<void> {
+    if (!supabase) return;
+    setSigningIn(true);
+    setAuthError(null);
+    try {
+      const { error: signInError } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: window.location.href },
+      });
+      if (signInError) {
+        setAuthError(signInError.message);
+        setSigningIn(false);
+      }
+    } catch (reason: unknown) {
+      setAuthError(reason instanceof Error ? reason.message : "Google sign-in failed");
+      setSigningIn(false);
+    }
+  }
 
   async function signOut(): Promise<void> {
     if (!supabase) return;
@@ -179,9 +117,9 @@ export function App() {
       <SiteHeader
         currentPath={path}
         user={user}
-        googleLoadError={googleLoadError}
-        googleButtonRef={googleButtonRef}
+        signingIn={signingIn}
         onNavigate={navigate}
+        onSignIn={() => void signIn()}
         onSignOut={() => void signOut()}
         sourceFreshness={sourceFreshness}
       />
@@ -199,7 +137,12 @@ export function App() {
         {path === "/faq" ? (
           <FaqPage />
         ) : path === "/settings/notifications" ? (
-          <NotificationSettingsPage key={user?.id ?? "signed-out"} user={user} />
+          <NotificationSettingsPage
+            key={user?.id ?? "signed-out"}
+            user={user}
+            signingIn={signingIn}
+            onSignIn={() => void signIn()}
+          />
         ) : path === "/sources" ? (
           <SourcesPage
             key={user?.id ?? "signed-out"}
@@ -219,13 +162,4 @@ export function App() {
       </footer>
     </div>
   );
-}
-
-async function createNonce(): Promise<{ hashed: string; raw: string }> {
-  const raw = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
-  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw));
-  const hashed = Array.from(new Uint8Array(hash))
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("");
-  return { raw, hashed };
 }

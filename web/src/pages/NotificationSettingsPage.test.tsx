@@ -23,13 +23,16 @@ describe("NotificationSettingsPage", () => {
     supabaseMock.auth.refreshSession.mockResolvedValue({ data: { session: null }, error: null });
   });
 
-  it("shows a login prompt on the notification page when signed out", () => {
-    render(<NotificationSettingsPage user={null} />);
+  it("shows a login prompt with a direct sign-in button when signed out", () => {
+    const onSignIn = vi.fn();
+    render(<NotificationSettingsPage user={null} onSignIn={onSignIn} />);
 
     expect(screen.getByText("Don’t miss new jobs. Sign in for Telegram alerts.")).toBeVisible();
     expect(
-      screen.getByText("Use the Google sign-in button in the top right to connect your account."),
+      screen.getByText("Connect your Google account to link the GradRadar Telegram bot."),
     ).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Sign in with Google" }));
+    expect(onSignIn).toHaveBeenCalledOnce();
     expect(screen.queryByRole("button", { name: "Return to sign in" })).not.toBeInTheDocument();
   });
 

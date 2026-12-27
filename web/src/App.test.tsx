@@ -11,7 +11,12 @@ const supabaseMock = vi.hoisted(() => {
         return { data: { subscription: { unsubscribe: vi.fn() } } };
       }),
       refreshSession: vi.fn().mockResolvedValue({ data: { session: null }, error: null }),
-      signInWithIdToken: vi.fn().mockResolvedValue({ error: null }),
+      signInWithOAuth: vi
+        .fn()
+        .mockResolvedValue({
+          data: { provider: "google", url: "https://accounts.google.com" },
+          error: null,
+        }),
       signOut: vi.fn().mockResolvedValue({ error: null }),
     },
     authStateListeners,
@@ -128,33 +133,35 @@ describe("App", () => {
     expect(screen.getByRole("button", { name: "Jobs" })).toHaveAttribute("aria-current", "page");
   });
 
-  it("renders the configured Google sign-in control", async () => {
+  it("renders the native Google sign-in button and starts OAuth redirect on click", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => response }));
     render(<App />);
 
     await screen.findByText("Platform Engineer, New Grad");
-    expect(screen.getByLabelText("Sign in with Google")).toBeVisible();
+    const signInButton = screen.getByRole("button", { name: "Sign in with Google" });
+    expect(signInButton).toBeVisible();
+
+    fireEvent.click(signInButton);
+    await waitFor(() =>
+      expect(supabaseMock.auth.signInWithOAuth).toHaveBeenCalledWith({
+        provider: "google",
+        options: { redirectTo: window.location.href },
+      }),
+    );
   });
 
-  it("keeps the Google sign-in control mounted across FAQ and jobs navigation", async () => {
+  it("keeps the Google sign-in button available across FAQ and jobs navigation", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => response }));
-    const renderButton = vi.fn((container: HTMLElement) => {
-      container.append(document.createElement("button"));
-    });
-    vi.stubGlobal("google", {
-      accounts: { id: { initialize: vi.fn(), renderButton } },
-    });
     render(<App />);
 
     await screen.findByText("Platform Engineer, New Grad");
-    await waitFor(() => expect(renderButton).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
 
     fireEvent.click(screen.getByRole("button", { name: "FAQ" }));
-    expect(screen.getByLabelText("Sign in with Google")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
 
     fireEvent.click(screen.getByRole("button", { name: "Jobs" }));
-    expect(renderButton).toHaveBeenCalledTimes(1);
-    expect(screen.getByLabelText("Sign in with Google")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
   });
 
   it("shows the signed-in account without the Google button", async () => {
@@ -272,73 +279,18 @@ describe("App", () => {
     await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
   });
 
-  it("explains when Google Identity Services fails to load", async () => {
-    const script = document.createElement("script");
-    script.src = "https://accounts.google.com/gsi/client";
-    document.head.append(script);
+  it("shows an error alert when Google OAuth sign-in fails", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => response }));
+    supabaseMock.auth.signInWithOAuth.mockResolvedValueOnce({
+      data: { provider: "google", url: null },
+      error: new Error("OAuth provider error"),
+    });
     render(<App />);
 
-    await waitFor(() => expect(screen.getByLabelText("Sign in with Google")).toBeVisible());
-    script.dispatchEvent(new Event("error"));
+    await screen.findByText("Platform Engineer, New Grad");
+    fireEvent.click(screen.getByRole("button", { name: "Sign in with Google" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Google sign-in is unavailable. Refresh and try again.",
-    );
-    script.remove();
-  });
-
-  it("exchanges the Google credential with Supabase using a nonce", async () => {
-    const script = document.createElement("script");
-    script.src = "https://accounts.google.com/gsi/client";
-    document.head.append(script);
-    const initialize = vi.fn();
-    const renderButton = vi.fn();
-    vi.stubGlobal("google", { accounts: { id: { initialize, renderButton } } });
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => response }));
-    render(<App />);
-
-    await waitFor(() => expect(initialize).toHaveBeenCalledOnce());
-    const configuration = initialize.mock.calls[0]?.[0];
-    expect(configuration.client_id).toMatch(/\.apps\.googleusercontent\.com$/);
-    expect(configuration.nonce).toMatch(/^[0-9a-f]{64}$/);
-    configuration.callback({ credential: "google-id-token" });
-    await waitFor(() =>
-      expect(supabaseMock.auth.signInWithIdToken).toHaveBeenCalledWith({
-        provider: "google",
-        token: "google-id-token",
-        nonce: expect.any(String),
-      }),
-    );
-    expect(supabaseMock.auth.signInWithIdToken.mock.calls[0]?.[0].nonce).toHaveLength(44);
-    script.remove();
-  });
-
-  it("uses a narrower Google button on small screens and updates it on resize", async () => {
-    vi.stubGlobal("innerWidth", 476);
-    const renderButton = vi.fn();
-    vi.stubGlobal("google", { accounts: { id: { initialize: vi.fn(), renderButton } } });
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => response }));
-    render(<App />);
-
-    await waitFor(() =>
-      expect(renderButton).toHaveBeenCalledWith(
-        expect.any(HTMLElement),
-        expect.objectContaining({ width: 200 }),
-      ),
-    );
-    expect(screen.getByLabelText("Sign in with Google").parentElement).toHaveClass(
-      "flex-wrap",
-      "max-w-full",
-    );
-
-    vi.stubGlobal("innerWidth", 800);
-    fireEvent.resize(window);
-    await waitFor(() =>
-      expect(renderButton).toHaveBeenLastCalledWith(
-        expect.any(HTMLElement),
-        expect.objectContaining({ width: 220 }),
-      ),
-    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("OAuth provider error");
+    expect(screen.getByRole("button", { name: "Sign in with Google" })).not.toBeDisabled();
   });
 });

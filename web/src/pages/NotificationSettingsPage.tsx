@@ -6,9 +6,19 @@ import {
   fetchNotificationSettings,
   type NotificationSettings,
 } from "../lib/api";
+import { GoogleIcon } from "../components/SiteHeader";
 import { formatDate } from "../lib/format";
+import { supabase } from "../lib/supabase";
 
-export function NotificationSettingsPage({ user }: { user: User | null }) {
+export function NotificationSettingsPage({
+  user,
+  signingIn = false,
+  onSignIn,
+}: {
+  user: User | null;
+  signingIn?: boolean;
+  onSignIn?: () => void;
+}) {
   const [settings, setSettings] = useState<NotificationSettings | null>(null);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -85,13 +95,26 @@ export function NotificationSettingsPage({ user }: { user: User | null }) {
       </section>
 
       {!user ? (
-        <div className="mt-6 rounded-xl border border-zinc-800 bg-[#111114] p-6">
-          <p className="text-sm font-medium text-zinc-100">
-            Don’t miss new jobs. Sign in for Telegram alerts.
-          </p>
-          <p className="mt-1.5 text-xs text-zinc-400">
-            Use the Google sign-in button in the top right to connect your account.
-          </p>
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-zinc-800 bg-[#111114] p-6">
+          <div>
+            <p className="text-sm font-medium text-zinc-100">
+              Don’t miss new jobs. Sign in for Telegram alerts.
+            </p>
+            <p className="mt-1.5 text-xs text-zinc-400">
+              Connect your Google account to link the GradRadar Telegram bot.
+            </p>
+          </div>
+          {supabase && onSignIn && (
+            <button
+              className="inline-flex items-center gap-2 rounded-md bg-zinc-100 px-3.5 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-white sm:text-[13px]"
+              disabled={signingIn}
+              onClick={onSignIn}
+              type="button"
+            >
+              <GoogleIcon />
+              {signingIn ? "Signing in…" : "Sign in with Google"}
+            </button>
+          )}
         </div>
       ) : (
         <>

@@ -1,9 +1,31 @@
-import type { RefObject } from "react";
 import type { User } from "@supabase/supabase-js";
 import type { SourceFreshness } from "../lib/api";
 import { supabase } from "../lib/supabase";
 
 export type AppPath = "/" | "/faq" | "/sources" | "/settings/notifications";
+
+export function GoogleIcon({ className = "size-3.5 shrink-0" }: { className?: string }) {
+  return (
+    <svg aria-hidden="true" className={className} viewBox="0 0 24 24">
+      <path
+        d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8z"
+        fill="#4285F4"
+      />
+      <path
+        d="M12 24c3.2 0 6-1.1 8-3l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.2 0-5.8-2.1-6.8-5H1.2v3.1C3.2 21.3 7.3 24 12 24z"
+        fill="#34A853"
+      />
+      <path
+        d="M5.2 14.2c-.2-.7-.4-1.5-.4-2.2s.1-1.5.4-2.2V6.7H1.2C.4 8.3 0 10.1 0 12s.4 3.7 1.2 5.3l4-3.1z"
+        fill="#FBBC05"
+      />
+      <path
+        d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4C17.9 1.2 15.2 0 12 0 7.3 0 3.2 2.7 1.2 6.7l4 3.1c1-2.9 3.6-5 6.8-5z"
+        fill="#EA4335"
+      />
+    </svg>
+  );
+}
 
 function formatSyncAge(sources: SourceFreshness[] | undefined): string | null {
   if (!sources || sources.length === 0) return null;
@@ -30,17 +52,17 @@ const PRIMARY_NAV_ITEMS: Array<{ path: "/" | "/sources" | "/faq"; label: string 
 export function SiteHeader({
   currentPath,
   user,
-  googleLoadError,
-  googleButtonRef,
+  signingIn,
   onNavigate,
+  onSignIn,
   onSignOut,
   sourceFreshness,
 }: {
   currentPath: AppPath;
   user: User | null;
-  googleLoadError: boolean;
-  googleButtonRef: RefObject<HTMLDivElement | null>;
+  signingIn: boolean;
   onNavigate: (path: AppPath) => void;
+  onSignIn: () => void;
   onSignOut: () => void;
   sourceFreshness?: SourceFreshness[];
 }) {
@@ -141,19 +163,19 @@ export function SiteHeader({
                 </button>
               </div>
             </details>
-          ) : googleLoadError ? (
-            <span className="text-xs text-red-400 sm:text-sm" role="alert">
-              Google sign-in is unavailable. Refresh and try again.
-            </span>
-          ) : import.meta.env.VITE_GOOGLE_CLIENT_ID && supabase ? (
-            <div
+          ) : supabase ? (
+            <button
               aria-label="Sign in with Google"
-              className="min-h-[40px]"
-              ref={googleButtonRef}
-              style={{ colorScheme: "light" }}
-            />
+              className="inline-flex items-center gap-1.5 rounded-md border border-zinc-700 bg-[#18181b] px-3 py-1.5 text-xs font-medium text-zinc-100 transition hover:border-zinc-600 hover:bg-zinc-800 hover:text-white sm:text-[13px]"
+              disabled={signingIn}
+              onClick={onSignIn}
+              type="button"
+            >
+              <GoogleIcon />
+              {signingIn ? "Signing in…" : "Sign in"}
+            </button>
           ) : (
-            <span className="text-xs text-zinc-500">Google sign-in is not configured</span>
+            <span className="text-xs text-zinc-400">Google sign-in is not configured</span>
           )}
         </div>
       </div>
