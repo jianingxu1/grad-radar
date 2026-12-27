@@ -418,11 +418,21 @@ def test_root_endpoint_introduces_the_api() -> None:
 
 
 def test_api_allows_configured_frontend_origin(session_factory: sessionmaker[Session]) -> None:
-    response = TestClient(create_app(session_factory)).get(
-        "/v1/jobs", headers={"Origin": "http://localhost:5173"}
-    )
+    client = TestClient(create_app(session_factory))
+    response = client.get("/v1/jobs", headers={"Origin": "http://localhost:5173"})
 
     assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+
+    preflight = client.options(
+        "/v1/me/notification-settings",
+        headers={
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": "PATCH",
+            "Access-Control-Request-Headers": "Authorization, Content-Type",
+        },
+    )
+    assert preflight.status_code == 200
+    assert "PATCH" in preflight.headers["access-control-allow-methods"]
 
 
 def test_jobs_api_filters_by_categories_and_backfills(
