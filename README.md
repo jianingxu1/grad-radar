@@ -34,19 +34,16 @@ I built GradRadar so I could check one place for the latest, deduplicated new gr
 
 ## Roadmap
 
-- [x] Import new-grad job listings from the SpeedyApply and Simplify GitHub trackers.
-- [x] Keep software engineering jobs that match new-grad criteria and have clearly U.S.-eligible locations.
-- [x] Normalize application links and show duplicate jobs once while retaining their tracker sources.
-- [x] Build a feed to search by company or title, filter by location, remote status, source, or listing date, sort results, and browse pages; provide a read-only API.
-- [x] Run scheduled ingestion and monitor the production service and database.
-- [x] Add Google sign-in for user accounts.
-- [x] Send opt-in Telegram alerts after users connect their accounts; support disconnecting, retries, and duplicate-safe delivery.
-- [x] Ingest jobs directly from Greenhouse, Ashby, and Lever company boards; let admins manage boards and job filters, and show source-specific application links and sync status.
-- [ ] Add support for more company job board platforms.
-- [ ] Let admins add company board sources from the app.
+- [x] **2026-09-13** — Import new-grad job listings from the SpeedyApply and Simplify GitHub trackers.
+- [x] **2026-09-13** — Keep software engineering jobs that match new-grad criteria and have clearly U.S.-eligible locations.
+- [x] **2026-09-13** — Normalize application links and show duplicate jobs once while retaining their tracker sources.
+- [x] **2026-09-14** — Build a feed to search by company or title, filter by location, remote status, source, or listing date, sort results, and browse pages; provide a read-only API.
+- [x] **2026-09-14** — Run scheduled ingestion and monitor the production service and database.
+- [x] **2026-09-14** — Add Google sign-in for user accounts.
+- [x] **2026-09-14** — Send opt-in Telegram alerts after users connect their accounts; support disconnecting, retries, and duplicate-safe delivery.
+- [x] **2026-10-29** — Ingest jobs directly from Greenhouse, Ashby, Lever, Oracle Recruiting, and SmartRecruiters company boards; let admins add and manage boards and job filters, and show source-specific application links and sync status.
+- [x] **2026-12-22** — Redesign the website UI with dark mode.
+- [x] **2026-12-27** — Classify jobs by job type (software engineering, data science, ML, AI).
+- [x] **2026-12-27** — Let users customize Telegram job alerts with their preferred filters.
 - [ ] Add an in-app feedback button so users can suggest improvements.
-- [ ] Add dark mode to the website.
-- [ ] Use an LLM as a decision model to classify jobs by field (e.g. machine learning, software engineering, backend, embedded), seniority, U.S. citizenship or security clearance requirements, visa sponsorship, and other criteria for more accurate filtering.
-- [ ] Let users customize Telegram job alerts with their preferred filters.
-- [ ] Improve UI interface design.
 - [ ] Add AI agent search for jobs on platforms like LinkedIn and other job sites.
