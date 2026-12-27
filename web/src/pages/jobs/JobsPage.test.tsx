@@ -65,10 +65,10 @@ describe("JobsPage", () => {
     fireEvent.click(githubToggle);
     expect(githubSection).toHaveAttribute("open");
     expect(githubToggle.closest("summary")).not.toHaveClass("uppercase");
-    expect(freshness).toHaveTextContent(/Simplify: Sep 14, 2026/);
-    expect(freshness).toHaveTextContent(/SpeedyApply: not checked yet/);
+    expect(freshness).toHaveTextContent(/Simplify \(SWE\): Sep 14, 2026/);
+    expect(freshness).toHaveTextContent(/SpeedyApply \(SWE\): not checked yet/);
     for (const source of response.source_freshness) {
-      const label = source.name === "simplify" ? "Simplify" : "SpeedyApply";
+      const label = source.name === "simplify" ? "Simplify (SWE)" : "SpeedyApply (SWE)";
       expect(within(freshness).getByRole("link", { name: label })).toHaveAttribute(
         "href",
         source.url,
@@ -107,7 +107,7 @@ describe("JobsPage", () => {
     renderJobsPage();
 
     const listings = await screen.findByRole("region", { name: /Job listings/ });
-    expect(within(listings).getByRole("link", { name: "Simplify" })).toHaveAttribute(
+    expect(within(listings).getByRole("link", { name: "Simplify (SWE)" })).toHaveAttribute(
       "href",
       "https://github.com/SimplifyJobs/New-Grad-Positions#-software-engineering-new-grad-roles",
     );
@@ -133,7 +133,7 @@ describe("JobsPage", () => {
     const row = within(table).getByRole("row", { name: /Figma/ });
     expect(within(row).getAllByRole("cell")).toHaveLength(6);
     expect(row).toHaveTextContent("Boston, MA");
-    expect(row).toHaveTextContent("Simplify");
+    expect(row).toHaveTextContent("Simplify (SWE)");
   });
 
   it("renders stacked job cards on mobile viewports", async () => {
@@ -224,8 +224,12 @@ describe("JobsPage", () => {
     const sourceFilters = screen.getByRole("group", { name: "Source" });
     expect(within(sourceFilters).getByText("GitHub sources")).toBeVisible();
     expect(within(sourceFilters).getByText("Company job boards")).toBeVisible();
-    const simplifyCheckbox = within(sourceFilters).getByRole("checkbox", { name: "Simplify" });
-    const speedyCheckbox = within(sourceFilters).getByRole("checkbox", { name: "SpeedyApply" });
+    const simplifyCheckbox = within(sourceFilters).getByRole("checkbox", {
+      name: "Simplify (SWE)",
+    });
+    const speedyCheckbox = within(sourceFilters).getByRole("checkbox", {
+      name: "SpeedyApply (SWE)",
+    });
     expect(simplifyCheckbox).toBeChecked();
     expect(speedyCheckbox).toBeChecked();
 
