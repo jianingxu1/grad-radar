@@ -1,8 +1,8 @@
 export function sourceLabel(name: string): string {
   if (name === "simplify") return "Simplify (SWE)";
-  if (name === "simplify_ai") return "Simplify (AI & Data)";
+  if (name === "simplify_ai") return "Simplify (AI/Data/ML)";
   if (name === "speedyapply") return "SpeedyApply (SWE)";
-  if (name === "speedyapply_ai") return "SpeedyApply (AI & Data)";
+  if (name === "speedyapply_ai") return "SpeedyApply (AI/Data/ML)";
   const [platform, board] = name.split(":", 2);
   if (!board) return name;
   const knownCompanyNames: Record<string, string> = {
