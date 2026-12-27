@@ -84,10 +84,11 @@ def test_start_link_reports_telegram_user_conflict_before_insert(
         assert consume_start(session, token, 101, 303, now) == "telegram_user_conflict"
 
 
-def test_enqueue_requires_posting_dates_to_be_newer_than_connection_activation(
+def test_enqueue_gates_on_first_seen_at_regardless_of_listed_at(
     session_factory: sessionmaker[Session],
 ) -> None:
-    now = datetime.now(UTC)
+    now = datetime(2026, 6, 15, 14, 0, tzinfo=UTC)
+    activated_at = now + timedelta(minutes=1)
     with session_factory.begin() as session:
         user_id = _create_auth_user(session)
         old_job = JobPosting(
@@ -108,13 +109,22 @@ def test_enqueue_requires_posting_dates_to_be_newer_than_connection_activation(
             listed_at=now + timedelta(minutes=2),
             first_seen_at=now + timedelta(minutes=2),
         )
-        old_listing = JobPosting(
-            application_key="old-listing",
-            company_name="Old listing",
+        oracle_midnight_listing = JobPosting(
+            application_key="oracle-midnight-listing",
+            company_name="Oracle",
             title="New Grad",
-            apply_url="https://old-listing",
+            apply_url="https://oracle-midnight-listing",
             location="USA",
-            listed_at=now,
+            listed_at=datetime(2026, 6, 15, 0, 0, tzinfo=UTC),
+            first_seen_at=now + timedelta(minutes=2),
+        )
+        github_backdated_listing = JobPosting(
+            application_key="github-backdated-listing",
+            company_name="GitHub Tracker",
+            title="New Grad",
+            apply_url="https://github-backdated-listing",
+            location="USA",
+            listed_at=activated_at - timedelta(days=1),
             first_seen_at=now + timedelta(minutes=2),
         )
         no_listed_date = JobPosting(
@@ -126,16 +136,25 @@ def test_enqueue_requires_posting_dates_to_be_newer_than_connection_activation(
             listed_at=None,
             first_seen_at=now + timedelta(minutes=2),
         )
-        equal_dates = JobPosting(
-            application_key="equal-dates",
-            company_name="Equal dates",
+        equal_first_seen = JobPosting(
+            application_key="equal-first-seen",
+            company_name="Equal first seen",
             title="New Grad",
-            apply_url="https://equal-dates",
+            apply_url="https://equal-first-seen",
             location="USA",
-            listed_at=now + timedelta(minutes=1),
-            first_seen_at=now + timedelta(minutes=1),
+            listed_at=now,
+            first_seen_at=activated_at,
         )
-        session.add_all([old_job, new_job, old_listing, no_listed_date, equal_dates])
+        session.add_all(
+            [
+                old_job,
+                new_job,
+                oracle_midnight_listing,
+                github_backdated_listing,
+                no_listed_date,
+                equal_first_seen,
+            ]
+        )
         session.flush()
         session.add(
             TelegramConnection(
@@ -143,26 +162,93 @@ def test_enqueue_requires_posting_dates_to_be_newer_than_connection_activation(
                 telegram_user_id=101,
                 telegram_chat_id=202,
                 status="active",
-                created_at=now + timedelta(minutes=1),
-                activated_at=now + timedelta(minutes=1),
+                created_at=activated_at,
+                activated_at=activated_at,
                 disabled_at=None,
-                updated_at=now + timedelta(minutes=1),
+                updated_at=activated_at,
             )
         )
         session.flush()
         assert (
             enqueue_new_jobs(
                 session,
-                [old_job.id, new_job.id, old_listing.id, no_listed_date.id, equal_dates.id],
-                now,
+                [
+                    old_job.id,
+                    new_job.id,
+                    oracle_midnight_listing.id,
+                    github_backdated_listing.id,
+                    no_listed_date.id,
+                    equal_first_seen.id,
+                ],
+                now + timedelta(minutes=2),
             )
-            == 3
+            == 5
         )
 
     with session_factory() as session:
         outbox = session.scalars(select(NotificationOutbox)).all()
         assert {row.job_posting_id for row in outbox} == {
             new_job.id,
+            oracle_midnight_listing.id,
+            github_backdated_listing.id,
             no_listed_date.id,
-            equal_dates.id,
+            equal_first_seen.id,
         }
+
+
+def test_connection_state_returns_pending_for_disabled_connection_with_active_link_intent(
+    session_factory: sessionmaker[Session],
+) -> None:
+    now = datetime.now(UTC)
+    with session_factory.begin() as session:
+        user_id = _create_auth_user(session)
+        token, _ = create_link_intent(session, user_id, now)
+        assert consume_start(session, token, 101, 202, now) == "connected"
+        disabled_at = now + timedelta(minutes=1)
+        assert disable_connection(session, user_id, disabled_at)
+        assert connection_state(session, user_id, disabled_at) == ("disabled", None)
+
+        reconnect_at = now + timedelta(minutes=2)
+        _, expires_at = create_link_intent(session, user_id, reconnect_at)
+        assert connection_state(session, user_id, reconnect_at) == ("pending", expires_at)
+        assert connection_state(session, user_id, expires_at) == ("disabled", None)
+
+
+def test_connection_state_returns_pending_for_blocked_connection_with_active_link_intent(
+    session_factory: sessionmaker[Session],
+) -> None:
+    now = datetime.now(UTC)
+    with session_factory.begin() as session:
+        user_id = _create_auth_user(session)
+        session.add(
+            TelegramConnection(
+                user_id=user_id,
+                telegram_user_id=101,
+                telegram_chat_id=202,
+                status="blocked",
+                created_at=now,
+                activated_at=now,
+                disabled_at=now + timedelta(minutes=1),
+                updated_at=now + timedelta(minutes=1),
+            )
+        )
+        session.flush()
+        assert connection_state(session, user_id, now + timedelta(minutes=1)) == ("disabled", None)
+
+        reconnect_at = now + timedelta(minutes=2)
+        _, expires_at = create_link_intent(session, user_id, reconnect_at)
+        assert connection_state(session, user_id, reconnect_at) == ("pending", expires_at)
+        assert connection_state(session, user_id, expires_at) == ("disabled", None)
+
+
+def test_connection_state_stays_connected_for_active_connection_even_with_link_intent(
+    session_factory: sessionmaker[Session],
+) -> None:
+    now = datetime.now(UTC)
+    with session_factory.begin() as session:
+        user_id = _create_auth_user(session)
+        token, _ = create_link_intent(session, user_id, now)
+        assert consume_start(session, token, 101, 202, now) == "connected"
+        later = now + timedelta(minutes=1)
+        create_link_intent(session, user_id, later)
+        assert connection_state(session, user_id, later) == ("connected", None)
