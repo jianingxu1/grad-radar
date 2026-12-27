@@ -153,9 +153,9 @@ export function SiteHeader({
               >
                 {user.email} <span className="ml-0.5 text-zinc-500">▾</span>
               </summary>
-              <div className="absolute right-0 z-30 mt-2 grid min-w-44 gap-1 rounded-lg border border-zinc-800 bg-[#111114] p-1 shadow-xl shadow-black/50">
+              <div className="absolute inset-x-0 z-30 mt-1.5 overflow-hidden rounded-md border border-zinc-800 bg-[#111114] shadow-xl shadow-black/50">
                 <button
-                  className="w-full rounded-md bg-transparent px-3 py-1.5 text-left text-xs text-zinc-300 hover:bg-zinc-800 hover:text-white sm:text-sm"
+                  className="w-full rounded-none bg-transparent px-2.5 py-1.5 text-left text-xs font-normal text-zinc-300 hover:bg-zinc-800 hover:text-white sm:text-[13px]"
                   type="button"
                   onClick={() => onSignOut()}
                 >
