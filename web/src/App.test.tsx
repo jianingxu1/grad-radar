@@ -22,6 +22,10 @@ const supabaseMock = vi.hoisted(() => {
 });
 
 vi.mock("./lib/supabase", () => ({ supabase: supabaseMock }));
+vi.mock("./lib/github", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./lib/github")>();
+  return { ...actual, fetchGitHubStars: vi.fn().mockResolvedValue(null) };
+});
 
 import { App } from "./App";
 
