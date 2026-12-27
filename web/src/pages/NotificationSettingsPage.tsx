@@ -378,7 +378,7 @@ export function NotificationSettingsPage({
                 </div>
 
                 {draftSources !== null && (
-                  <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                  <div className="ml-3 mt-3 grid gap-2 border-l-2 border-violet-500/30 pl-3.5 sm:ml-4 sm:grid-cols-2 sm:pl-4">
                     {GITHUB_NOTIFICATION_SOURCES.map((source) => {
                       const checked = draftSources.includes(source.value);
                       return (
