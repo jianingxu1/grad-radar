@@ -11,12 +11,10 @@ const supabaseMock = vi.hoisted(() => {
         return { data: { subscription: { unsubscribe: vi.fn() } } };
       }),
       refreshSession: vi.fn().mockResolvedValue({ data: { session: null }, error: null }),
-      signInWithOAuth: vi
-        .fn()
-        .mockResolvedValue({
-          data: { provider: "google", url: "https://accounts.google.com" },
-          error: null,
-        }),
+      signInWithOAuth: vi.fn().mockResolvedValue({
+        data: { provider: "google", url: "https://accounts.google.com" },
+        error: null,
+      }),
       signOut: vi.fn().mockResolvedValue({ error: null }),
     },
     authStateListeners,
