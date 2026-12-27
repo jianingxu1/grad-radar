@@ -1,5 +1,12 @@
+import { useEffect, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import type { SourceFreshness } from "../lib/api";
+import {
+  fetchGitHubStars,
+  formatStarCount,
+  GITHUB_REPO_URL,
+  GITHUB_STARS_THRESHOLD,
+} from "../lib/github";
 import { supabase } from "../lib/supabase";
 
 export type AppPath = "/" | "/faq" | "/sources" | "/settings/notifications";
@@ -23,6 +30,22 @@ export function GoogleIcon({ className = "size-3.5 shrink-0" }: { className?: st
         d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4C17.9 1.2 15.2 0 12 0 7.3 0 3.2 2.7 1.2 6.7l4 3.1c1-2.9 3.6-5 6.8-5z"
         fill="#EA4335"
       />
+    </svg>
+  );
+}
+
+function GitHubIcon({ className = "size-4 shrink-0" }: { className?: string }) {
+  return (
+    <svg aria-hidden="true" className={className} fill="currentColor" viewBox="0 0 24 24">
+      <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z" />
+    </svg>
+  );
+}
+
+function StarIcon({ className = "size-3 shrink-0" }: { className?: string }) {
+  return (
+    <svg aria-hidden="true" className={className} fill="currentColor" viewBox="0 0 24 24">
+      <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
     </svg>
   );
 }
@@ -68,11 +91,24 @@ export function SiteHeader({
 }) {
   const syncLabel = formatSyncAge(sourceFreshness);
   const isAlertsActive = currentPath === "/settings/notifications";
+  const [githubStars, setGithubStars] = useState<number | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchGitHubStars(controller.signal).then((count) => {
+      if (!controller.signal.aborted && count !== null) {
+        setGithubStars(count);
+      }
+    });
+    return () => controller.abort();
+  }, []);
+
+  const showStars = githubStars !== null && githubStars >= GITHUB_STARS_THRESHOLD;
 
   return (
     <header className="sticky top-0 z-30 border-b border-zinc-800/80 bg-[#09090b]/90 backdrop-blur-md">
-      <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-x-5 gap-y-3 px-4 py-3.5 sm:px-6">
-        <div className="flex flex-wrap items-center gap-3">
+      <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-x-2.5 gap-y-3 px-4 py-3.5 sm:px-6">
+        <div className="order-1 flex flex-wrap items-center gap-3">
           <button
             aria-label="Go to GradRadar home"
             className="flex cursor-pointer items-center gap-2.5 bg-transparent p-0 text-left text-zinc-50 shadow-none hover:bg-transparent"
@@ -95,7 +131,7 @@ export function SiteHeader({
           )}
         </div>
 
-        <div className="flex max-w-full flex-wrap items-center gap-2 sm:gap-2.5">
+        <div className="order-3 flex w-full max-w-full flex-wrap items-center gap-2 sm:gap-2.5 lg:order-2 lg:ml-auto lg:w-auto">
           <nav aria-label="Primary" className="flex flex-wrap items-center gap-2 sm:gap-2.5">
             <div className="inline-flex items-center gap-0.5 rounded-lg border border-zinc-800 bg-[#111114] p-1">
               {PRIMARY_NAV_ITEMS.map(({ path, label }) => {
@@ -178,6 +214,35 @@ export function SiteHeader({
             <span className="text-xs text-zinc-400">Google sign-in is not configured</span>
           )}
         </div>
+
+        <a
+          aria-label={
+            showStars
+              ? `View GradRadar on GitHub (${githubStars} stars)`
+              : "View GradRadar on GitHub"
+          }
+          className={
+            showStars
+              ? "group order-2 inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-zinc-800 bg-[#111114] px-2.5 text-xs font-medium text-zinc-300 transition hover:border-zinc-700 hover:bg-zinc-800/80 hover:text-white sm:text-[13px] lg:order-3"
+              : "order-2 inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-zinc-800 bg-[#111114] text-zinc-400 transition hover:border-zinc-700 hover:bg-zinc-800/80 hover:text-zinc-100 lg:order-3"
+          }
+          href={GITHUB_REPO_URL}
+          rel="noopener noreferrer"
+          target="_blank"
+          title={
+            showStars
+              ? `Star GradRadar on GitHub (${githubStars} stars)`
+              : "View GradRadar on GitHub"
+          }
+        >
+          <GitHubIcon />
+          {showStars && (
+            <span className="inline-flex items-center gap-1 border-l border-zinc-800 pl-1.5 tabular-nums text-zinc-400 transition group-hover:border-zinc-700 group-hover:text-zinc-100">
+              <StarIcon className="size-3 shrink-0 transition group-hover:text-amber-400" />
+              {formatStarCount(githubStars)}
+            </span>
+          )}
+        </a>
       </div>
     </header>
   );
