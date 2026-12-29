@@ -101,6 +101,19 @@ npm --prefix .railway ci
 railway config plan
 ```
 
+## Database migrations
+
+Database migrations in `supabase/migrations/` are automatically applied to
+production on merge to `main` via `.github/workflows/supabase-migrate.yml`,
+which links the Supabase project and runs `supabase db push` using the
+`SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_ID`, and `SUPABASE_DB_PASSWORD`
+repository secrets.
+
+Because Railway deploys after check suites pass on `main`, keep migrations
+backward-compatible and additive (for example, add nullable columns or new
+tables before deploying code that writes to them, and avoid breaking existing
+queries during rollout).
+
 ## Run locally
 
 ```bash
