@@ -108,9 +108,14 @@ uv --directory backend sync
 uv --directory backend run uvicorn app.main:app --reload  # Backend: http://127.0.0.1:8000
 npm --prefix web ci
 npm --prefix web run dev                                  # Frontend: http://localhost:5173
+uv --directory backend run pre-commit install             # One-time git hook setup (backend/ + web/)
 ```
 
 ## Check changes
+
+Pre-commit enforces Ruff and Pyright for `backend/`, and ESLint, Prettier, and
+`tsc -b` for `web/`. Never use `git commit --no-verify` or `-n` to bypass
+failing hooks.
 
 ```bash
 uv --directory backend run ruff check .

@@ -46,9 +46,14 @@
 
 ## Checks
 
-- Pre-commit runs Ruff and Pyright on staged Python changes. Run
+- One-time setup after cloning: run `uv --directory backend run pre-commit install`
+  (after `uv --directory backend sync` and `npm --prefix web ci`) so git hooks
+  enforce checks for both `backend/` (Ruff and Pyright) and `web/` (ESLint,
+  Prettier, and `tsc -b`).
+- Pre-commit runs checks on staged changes for both `backend/` and `web/`. Run
   `uv --directory backend run pre-commit run --all-files` to check the whole
   repository.
+- Never use `git commit --no-verify` or `-n` to bypass failing hooks.
 - Run `uv --directory backend run pytest` after a feature, bug fix, refactor,
   test change, or dependency change that can affect application behavior, and
   before opening a pull request. Documentation-only changes do not need tests.
