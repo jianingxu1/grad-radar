@@ -1,19 +1,39 @@
 repos:
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.2
-    hooks:
-      - id: ruff-check
-        files: ^backend/
-        args: [--fix, --config, backend/pyproject.toml]
-      - id: ruff-format
-        files: ^backend/
-        args: [--config, backend/pyproject.toml]
   - repo: local
     hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: uv run --project backend ruff check --fix --config backend/pyproject.toml
+        language: system
+        files: ^backend/
+        types: [python]
+      - id: ruff-format
+        name: ruff format
+        entry: uv run --project backend ruff format --config backend/pyproject.toml
+        language: system
+        files: ^backend/
+        types: [python]
       - id: pyright
         name: pyright
         entry: uv --directory backend run pyright
         language: system
         files: ^backend/
         types: [python]
+        pass_filenames: false
+      - id: eslint
+        name: eslint
+        entry: web/node_modules/.bin/eslint --config web/eslint.config.js
+        language: system
+        files: ^web/.*\.(ts|tsx|js|jsx)$
+      - id: prettier
+        name: prettier
+        entry: web/node_modules/.bin/prettier --config web/.prettierrc.json --write --ignore-unknown
+        language: system
+        files: ^web/
+        exclude: ^web/package-lock\.json$
+      - id: tsc
+        name: tsc
+        entry: web/node_modules/.bin/tsc -b web/tsconfig.json
+        language: system
+        files: ^web/
         pass_filenames: false
